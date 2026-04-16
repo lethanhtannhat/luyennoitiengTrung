@@ -1,0 +1,452 @@
+{
+  "lessons": [
+    {
+      "id": "lesson-01",
+      "title": "Âm a và thanh điệu cơ bản",
+      "description": "Làm quen với âm a và 4 thanh điệu cơ bản",
+      "topics": ["greeting"],
+      "focus": {
+        "initials": [],
+        "finals": ["a"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "爸", "pinyin": "bà", "translation": "ba (từ)" },
+        { "text": "妈", "pinyin": "mā", "translation": "mẹ" },
+        { "text": "波", "pinyin": "bō", "translation": "sóng" },
+        { "text": "补", "pinyin": "bǔ", "translation": "bù chữ, đắp vào" },
+        { "text": "八", "pinyin": "bā", "translation": "tám" }
+      ],
+      "difficulty": 1,
+      "prerequisiteIds": [],
+      "estimatedTime": 5
+    },
+    {
+      "id": "lesson-02",
+      "title": "Âm o, e cơ bản",
+      "description": "Luyện âm o và e với 4 thanh điệu",
+      "topics": ["greeting"],
+      "focus": {
+        "initials": [],
+        "finals": ["o", "e"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "我", "pinyin": "wǒ", "translation": "tôi" },
+        { "text": "饿", "pinyin": "è", "translation": "đói" },
+        { "text": "鹅", "pinyin": "é", "translation": "con ngỗng" },
+        { "text": "波", "pinyin": "bō", "translation": "sóng" }
+      ],
+      "difficulty": 1,
+      "prerequisiteIds": ["lesson-01"],
+      "estimatedTime": 5
+    },
+    {
+      "id": "lesson-03",
+      "title": "Âm b, p, m, f",
+      "description": "Luyện nhóm âm môi b, p, m, f",
+      "topics": ["greeting", "family"],
+      "focus": {
+        "initials": ["b", "p", "m", "f"],
+        "finals": ["a", "o", "e", "i"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "爸爸", "pinyin": "bà ba", "translation": "bố" },
+        { "text": "妈妈", "pinyin": "mā ma", "translation": "mẹ" },
+        { "text": "怕", "pinyin": "pà", "translation": "sợ" },
+        { "text": "马", "pinyin": "mǎ", "translation": "ngựa" },
+        { "text": "发", "pinyin": "fā", "translation": "phát, gửi" }
+      ],
+      "difficulty": 1,
+      "prerequisiteIds": ["lesson-01"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-04",
+      "title": "Âm d, t, n, l",
+      "description": "Luyện nhóm âm đầu lưỡi d, t, n, l",
+      "topics": ["greeting", "numbers"],
+      "focus": {
+        "initials": ["d", "t", "n", "l"],
+        "finals": ["a", "e", "i", "o", "u"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "大", "pinyin": "dà", "translation": "to lớn" },
+        { "text": "他", "pinyin": "tā", "translation": "anh ấy" },
+        { "text": "那", "pinyin": "nà", "translation": "đó" },
+        { "text": "拉", "pinyin": "lā", "translation": "kéo" },
+        { "text": "得", "pinyin": "dé", "translation": "được" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-03"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-05",
+      "title": "Âm g, k, h",
+      "description": "Luyện nhóm âm g, k, h (không môi)",
+      "topics": ["greeting", "food"],
+      "focus": {
+        "initials": ["g", "k", "h"],
+        "finals": ["a", "e", "i", "o", "u"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "哥哥", "pinyin": "gē ge", "translation": "anh trai" },
+        { "text": "可", "pinyin": "kě", "translation": "có thể" },
+        { "text": "喝", "pinyin": "hē", "translation": "uống" },
+        { "text": "好", "pinyin": "hǎo", "translation": "tốt" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-04"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-06",
+      "title": "Âm j, q, x",
+      "description": "Luyện nhóm âm vòm j, q, x",
+      "topics": ["greeting", "questions"],
+      "focus": {
+        "initials": ["j", "q", "x"],
+        "finals": ["i", "ia", "ie", "iu"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "家", "pinyin": "jiā", "translation": "nhà" },
+        { "text": "请", "pinyin": "qǐng", "translation": "mời, xin" },
+        { "text": "学", "pinyin": "xué", "translation": "học" },
+        { "text": "去", "pinyin": "qù", "translation": "đi" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-05"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-07",
+      "title": "Âm zh, ch, sh",
+      "description": "Luyện âm quặt lưỡi zh, ch, sh",
+      "topics": ["greeting", "questions"],
+      "focus": {
+        "initials": ["zh", "ch", "sh"],
+        "finals": ["i", "a", "e", "u"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "中", "pinyin": "zhōng", "translation": "giữa, Trung Quốc" },
+        { "text": "吃", "pinyin": "chī", "translation": "ăn" },
+        { "text": "是", "pinyin": "shì", "translation": "là" },
+        { "text": "时", "pinyin": "shí", "translation": "thời gian" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-06"],
+      "estimatedTime": 10
+    },
+    {
+      "id": "lesson-08",
+      "title": "Âm z, c, s",
+      "description": "Luyện âm răng z, c, s",
+      "topics": ["numbers", "time"],
+      "focus": {
+        "initials": ["z", "c", "s"],
+        "finals": ["i", "a", "e", "u"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "在", "pinyin": "zài", "translation": "ở, tại" },
+        { "text": "从", "pinyin": "cóng", "translation": "từ, theo" },
+        { "text": "四", "pinyin": "sì", "translation": "bốn" },
+        { "text": "早", "pinyin": "zǎo", "translation": "sớm" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-07"],
+      "estimatedTime": 10
+    },
+    {
+      "id": "lesson-09",
+      "title": "Số đếm 1-10",
+      "description": "Luyện phát âm các số đếm tiếng Trung",
+      "topics": ["numbers"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "一", "pinyin": "yī", "translation": "một" },
+        { "text": "二", "pinyin": "èr", "translation": "hai" },
+        { "text": "三", "pinyin": "sān", "translation": "ba" },
+        { "text": "四", "pinyin": "sì", "translation": "bốn" },
+        { "text": "五", "pinyin": "wǔ", "translation": "năm" },
+        { "text": "六", "pinyin": "liù", "translation": "sáu" },
+        { "text": "七", "pinyin": "qī", "translation": "bảy" },
+        { "text": "八", "pinyin": "bā", "translation": "tám" },
+        { "text": "九", "pinyin": "jiǔ", "translation": "chín" },
+        { "text": "十", "pinyin": "shí", "translation": "mười" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-04"],
+      "estimatedTime": 10
+    },
+    {
+      "id": "lesson-10",
+      "title": "Chào hỏi cơ bản",
+      "description": "Luyện câu chào hỏi thông dụng",
+      "topics": ["greeting"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "你好", "pinyin": "nǐ hǎo", "translation": "Xin chào" },
+        { "text": "再见", "pinyin": "zài jiàn", "translation": "Tạm biệt" },
+        { "text": "谢谢", "pinyin": "xiè xie", "translation": "Cảm ơn" },
+        { "text": "对不起", "pinyin": "duì bu qǐ", "translation": "Xin lỗi" },
+        { "text": "没关系", "pinyin": "méi guān xi", "translation": "Không sao" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-01"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-11",
+      "title": "Tone sandhi: 3+3→2+3",
+      "description": "Quy tắc thanh điệu: hai thanh 3 liên tiếp thành 2+3",
+      "topics": ["greeting", "conversation"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["tone3-sandhi"],
+      "examples": [
+        { "text": "你好", "pinyin": "nǐ hǎo → ní hǎo", "translation": "Xin chào (thanh 3+3→2+3)" },
+        { "text": "姐姐", "pinyin": "jiě jiě → jié jiě", "translation": "Chị gái" },
+        { "text": "可以", "pinyin": "kě yǐ → ké yǐ", "translation": "Có thể" },
+        { "text": "水果", "pinyin": "shuǐ guǒ → shuí guǒ", "translation": "Trái cây" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-10"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-12",
+      "title": "Tone sandhi: không",
+      "description": "Quy tắc 'không' đổi thanh theo âm đứng sau",
+      "topics": ["negation", "conversation"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["bù-sandhi"],
+      "examples": [
+        { "text": "不去", "pinyin": "bù qù", "translation": "Không đi" },
+        { "text": "不要", "pinyin": "bù yào", "translation": "Không muốn" },
+        { "text": "不是", "pinyin": "bù shì", "translation": "Không phải" },
+        { "text": "不错", "pinyin": "bù cuò", "translation": "Không tệ" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-11"],
+      "estimatedTime": 6
+    },
+    {
+      "id": "lesson-13",
+      "title": "Âm ngang mũi -n",
+      "description": "Luyện finals có -n: an, en, in, un, ün",
+      "topics": ["vocabulary"],
+      "focus": {
+        "initials": ["b", "p", "m", "d", "t", "n", "l"],
+        "finals": ["an", "en", "in", "un", "ün"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "安", "pinyin": "ān", "translation": "an toàn" },
+        { "text": "恩", "pinyin": "ēn", "translation": "ân nh" },
+        { "text": "音", "pinyin": "yīn", "translation": "âm thanh" },
+        { "text": "温", "pinyin": "wēn", "translation": "ấm áp" },
+        { "text": "云", "pinyin": "yún", "translation": "mây" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-04"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-14",
+      "title": "Âm ngang mũi -ng",
+      "description": "Luyện finals có -ng: ang, eng, ing, ong",
+      "topics": ["vocabulary"],
+      "focus": {
+        "initials": ["b", "p", "m", "d", "t", "n", "l", "g", "k", "h"],
+        "finals": ["ang", "eng", "ing", "ong"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "当", "pinyin": "dāng", "translation": "khi, lúc" },
+        { "text": "风", "pinyin": "fēng", "translation": "gió" },
+        { "text": "英", "pinyin": "yīng", "translation": "Anh (nước Anh)" },
+        { "text": "红", "pinyin": "hóng", "translation": "đỏ" },
+        { "text": "中", "pinyin": "zhōng", "translation": "giữa" }
+      ],
+      "difficulty": 2,
+      "prerequisiteIds": ["lesson-13"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-15",
+      "title": "Hỏi thăm người thân",
+      "description": "Luyện câu hỏi về gia đình",
+      "topics": ["family", "questions"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "你叫什么名字", "pinyin": "nǐ jiào shén me míng zi", "translation": "Bạn tên gì?" },
+        { "text": "你家在哪里", "pinyin": "nǐ jiā zài nǎ lǐ", "translation": "Nhà bạn ở đâu?" },
+        { "text": "你妈妈好吗", "pinyin": "nǐ mā ma hǎo ma", "translation": "Mẹ bạn khỏe không?" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-10"],
+      "estimatedTime": 10
+    },
+    {
+      "id": "lesson-16",
+      "title": "Nói về công việc",
+      "description": "Luyện câu nói về nghề nghiệp",
+      "topics": ["work", "conversation"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "你是学生吗", "pinyin": "nǐ shì xué sheng ma", "translation": "Bạn là học sinh không?" },
+        { "text": "你做什么工作", "pinyin": "nǐ zuò shén me gōng zuò", "translation": "Bạn làm nghề gì?" },
+        { "text": "我在公司工作", "pinyin": "wǒ zài gōng sī gōng zuò", "translation": "Tôi làm việc ở công ty" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-15"],
+      "estimatedTime": 10
+    },
+    {
+      "id": "lesson-17",
+      "title": "Âm ü đặc biệt",
+      "description": "Luyện âm ü và các tổ hợp với ü",
+      "topics": ["pronunciation"],
+      "focus": {
+        "initials": ["j", "q", "x", "n", "l"],
+        "finals": ["ü", "üe", "üan", "ün"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "鱼", "pinyin": "yú", "translation": "cá" },
+        { "text": "雨", "pinyin": "yǔ", "translation": "mưa" },
+        { "text": "月", "pinyin": "yuè", "translation": "tháng" },
+        { "text": "女", "pinyin": "nǚ", "translation": "phụ nữ" },
+        { "text": "绿", "pinyin": "lǜ", "translation": "xanh lục" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-06"],
+      "estimatedTime": 8
+    },
+    {
+      "id": "lesson-18",
+      "title": "Âm hợp compound finals",
+      "description": "Luyện compound finals: ia, ie, iao, iou, ua, uo, uai, uei",
+      "topics": ["pronunciation"],
+      "focus": {
+        "initials": ["b", "p", "m", "d", "t", "n", "l", "j", "q", "x", "g", "k", "h", "zh", "ch", "sh"],
+        "finals": ["ia", "ie", "iao", "iou", "ua", "uo", "uai", "uei"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4"],
+      "examples": [
+        { "text": "家", "pinyin": "jiā", "translation": "nhà" },
+        { "text": "写", "pinyin": "xiě", "translation": "viết" },
+        { "text": "跳", "pinyin": "tiào", "translation": "nhảy" },
+        { "text": "花", "pinyin": "huā", "translation": "hoa" },
+        { "text": "国", "pinyin": "guó", "translation": "nước" }
+      ],
+      "difficulty": 3,
+      "prerequisiteIds": ["lesson-14"],
+      "estimatedTime": 10
+    },
+    {
+      "id": "lesson-19",
+      "title": "Luyện câu dài với tone changes",
+      "description": "Luyện câu dài có nhiều tone changes",
+      "topics": ["conversation", "pronunciation"],
+      "focus": {
+        "initials": [],
+        "finals": []
+      },
+      "toneRules": ["tone3-sandhi", "bù-sandhi"],
+      "examples": [
+        { "text": "我很想你", "pinyin": "wǒ hěn xiǎng nǐ → wó hén xiǎng nǐ", "translation": "Tôi nhớ bạn lắm" },
+        { "text": "你可以帮我一下吗", "pinyin": "nǐ kě yǐ bāng wǒ yī xià ma", "translation": "Bạn có thể giúp tôi một chút không?" },
+        { "text": "这个电影很好", "pinyin": "zhè ge diàn yǐng hěn hǎo → zhè ge diàn yǐng hén hǎo", "translation": "Bộ phim này hay lắm" }
+      ],
+      "difficulty": 4,
+      "prerequisiteIds": ["lesson-12"],
+      "estimatedTime": 12
+    },
+    {
+      "id": "lesson-20",
+      "title": "Ôn tập tổng hợp",
+      "description": "Ôn tập tất cả các âm đã học",
+      "topics": ["review"],
+      "focus": {
+        "initials": ["b", "p", "m", "f", "d", "t", "n", "l", "g", "k", "h", "j", "q", "x", "zh", "ch", "sh", "z", "c", "s"],
+        "finals": ["a", "o", "e", "i", "u", "ü", "ai", "ei", "ao", "ou", "an", "en", "ang", "eng"]
+      },
+      "toneRules": ["tone1", "tone2", "tone3", "tone4", "tone3-sandhi", "bù-sandhi"],
+      "examples": [
+        { "text": "中文", "pinyin": "zhōng wén", "translation": "tiếng Trung" },
+        { "text": "学习", "pinyin": "xué xí", "translation": "học tập" },
+        { "text": "朋友", "pinyin": "péng you", "translation": "bạn bè" },
+        { "text": "今天天气很好", "pinyin": "jīn tiān tiān qì hěn hǎo", "translation": "Thời tiết hôm nay tốt" }
+      ],
+      "difficulty": 4,
+      "prerequisiteIds": ["lesson-19"],
+      "estimatedTime": 15
+    }
+  ],
+  "metadata": {
+    "version": "1.0.0",
+    "lastUpdated": "2026-04-15",
+    "totalLessons": 20,
+    "categories": [
+      {
+        "id": "basics",
+        "name": "Cơ bản",
+        "lessonIds": ["lesson-01", "lesson-02", "lesson-03"]
+      },
+      {
+        "id": "initials",
+        "name": "Âm vị",
+        "lessonIds": ["lesson-03", "lesson-04", "lesson-05", "lesson-06", "lesson-07", "lesson-08"]
+      },
+      {
+        "id": "tones",
+        "name": "Thanh điệu",
+        "lessonIds": ["lesson-11", "lesson-12"]
+      },
+      {
+        "id": "finals",
+        "name": "Cuối âm",
+        "lessonIds": ["lesson-13", "lesson-14", "lesson-17", "lesson-18"]
+      },
+      {
+        "id": "conversation",
+        "name": "Hội thoại",
+        "lessonIds": ["lesson-10", "lesson-15", "lesson-16", "lesson-19"]
+      },
+      {
+        "id": "review",
+        "name": "Ôn tập",
+        "lessonIds": ["lesson-09", "lesson-20"]
+      }
+    ]
+  }
+}
