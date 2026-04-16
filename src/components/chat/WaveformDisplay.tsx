@@ -1,107 +1,65 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import React from 'react';
 
 interface WaveformDisplayProps {
-  waveformData: number[] | null | undefined;
-  isRecording?: boolean;
-  width?: number;
+  data: number[]; // 0..1 amplitudes
+  isActive?: boolean; // green (active) vs blue (recorded)
   height?: number;
+  label?: string;
+  empty?: string;
 }
 
 export function WaveformDisplay({
-  waveformData,
-  isRecording = false,
-  width = 280,
-  height = 60
+  data,
+  isActive = false,
+  height = 80,
+  label,
+  empty = 'Nhấn để bắt đầu',
 }: WaveformDisplayProps) {
-  const bars = useMemo(() => {
-    if (!waveformData || waveformData.length === 0) {
-      return [];
-    }
-    
-    // Downsample to a reasonable number of bars (max 50)
-    const targetBars = Math.min(50, waveformData.length);
-    const step = Math.floor(waveformData.length / targetBars);
-    
-    const result: number[] = [];
-    for (let i = 0; i < targetBars; i++) {
-      const start = i * step;
-      const end = start + step;
-      let sum = 0;
-      for (let j = start; j < end && j < waveformData.length; j++) {
-        sum += waveformData[j];
-      }
-      result.push(sum / (end - start));
-    }
-    
-    return result;
-  }, [waveformData]);
-
-  if (!bars.length) {
-    return (
-      <div 
-        className="flex items-center justify-center rounded-lg bg-gray-50 border border-gray-100"
-        style={{ width, height }}
-      >
-        <span className="text-[10px] text-gray-400">
-          {isRecording ? 'Đang ghi âm...' : 'Chưa có dữ liệu'}
-        </span>
-      </div>
-    );
-  }
-
-  const barWidth = (width - 8) / bars.length;
-  const maxBarHeight = height - 16;
-  const midY = height / 2;
+  const hasData = data.some(v => v > 0.001);
+  const color = isActive ? '#10B981' : '#3B82F6';
+  const bars = data.length || 48;
 
   return (
-    <div className="relative" style={{ width, height }}>
-      {/* Background grid lines */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="w-full h-px bg-gray-100" />
-        <div className="w-full h-px bg-gray-100" style={{ transform: `translateY(-${maxBarHeight/2}px)` }} />
-        <div className="w-full h-px bg-gray-100" style={{ transform: `translateY(${maxBarHeight/2}px)` }} />
+    <div
+      role="progressbar"
+      aria-label={label ?? 'Dạng sóng âm thanh'}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="flex w-full flex-col gap-2"
+    >
+      <div
+        className="relative flex w-full items-center justify-center gap-[2px] overflow-hidden rounded-2xl bg-gray-50 px-3"
+        style={{ height }}
+      >
+        {!hasData && (
+          <span className="text-xs text-gray-400">{empty}</span>
+        )}
+        {hasData && (
+          <div className="flex h-full w-full items-center gap-[2px]">
+            {data.map((v, i) => {
+              const h = Math.max(3, v * (height - 12));
+              return (
+                <div
+                  key={i}
+                  className="flex-1 rounded-full transition-all"
+                  style={{
+                    height: h,
+                    backgroundColor: color,
+                    opacity: isActive ? 0.3 + v * 0.7 : 0.85,
+                  }}
+                />
+              );
+            })}
+            {/* Visually match bar count even when data shorter */}
+            {Array.from({ length: Math.max(0, bars - data.length) }).map((_, i) => (
+              <div key={`pad-${i}`} className="flex-1" style={{ height: 3 }} />
+            ))}
+          </div>
+        )}
       </div>
-      
-      {/* Waveform bars */}
-      <svg width={width} height={height} className="overflow-visible">
-        {bars.map((value, index) => {
-          const barHeight = Math.max(4, value * maxBarHeight);
-          const x = 4 + index * barWidth;
-          
-          return (
-            <motion.rect
-              key={index}
-              x={x}
-              y={midY - barHeight / 2}
-              width={Math.max(2, barWidth - 2)}
-              height={barHeight}
-              rx={1}
-              fill={isRecording ? '#10B981' : '#3B82F6'}
-              fillOpacity={0.8}
-              initial={{ height: 0, y: midY }}
-              animate={{ 
-                height: barHeight, 
-                y: midY - barHeight / 2 
-              }}
-              transition={{ 
-                duration: 0.3, 
-                delay: index * 0.01 
-              }}
-            />
-          );
-        })}
-      </svg>
-      
-      {/* Recording indicator */}
-      {isRecording && (
-        <div className="absolute top-0 right-0 flex items-center gap-1 px-1.5 py-0.5 bg-green-500 rounded text-[8px] text-white font-bold">
-          <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
-          REC
-        </div>
-      )}
+      {label && <span className="text-[11px] font-medium text-gray-500">{label}</span>}
     </div>
   );
 }

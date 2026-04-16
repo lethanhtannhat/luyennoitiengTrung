@@ -1,190 +1,148 @@
-import { startTransition, useEffect, useRef, useState } from 'react';
+'use client';
 
-interface UseSpeechRecognitionOptions {
-  continuous?: boolean;
-  interimResults?: boolean;
-  lang?: string;
-}
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-interface SpeechRecognitionAlternativeLike {
-  confidence: number;
+// Minimal typing for Web Speech API (not in lib.dom for all TS versions).
+interface SpeechRecognitionResultLike {
   transcript: string;
-  isFinal?: boolean;
+  confidence: number;
 }
-
 interface SpeechRecognitionEventLike {
   resultIndex: number;
-  results: ArrayLike<ArrayLike<SpeechRecognitionAlternativeLike>>;
+  results: ArrayLike<ArrayLike<SpeechRecognitionResultLike> & { isFinal: boolean }>;
 }
-
-interface BrowserSpeechRecognition {
+interface SpeechRecognitionLike {
+  lang: string;
   continuous: boolean;
   interimResults: boolean;
-  lang: string;
   maxAlternatives: number;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
   start: () => void;
   stop: () => void;
+  abort: () => void;
 }
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-interface BrowserSpeechRecognitionConstructor {
-  new (): BrowserSpeechRecognition;
-}
-
-type SpeechRecognitionWindow = Window &
-  typeof globalThis & {
-    SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-    webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+function getCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
   };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
 
-export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) {
-  const {
-    continuous = false,
-    interimResults = true,
-    lang = 'zh-CN',
-  } = options;
+export interface UseSpeechRecognitionOptions {
+  lang?: string;
+  continuous?: boolean;
+}
+
+export interface UseSpeechRecognitionResult {
+  isListening: boolean;
+  isSupported: boolean;
+  transcript: string;
+  confidence: number;
+  error: string | null;
+  startListening: () => void;
+  stopListening: () => void;
+  resetTranscript: () => void;
+}
+
+export function useSpeechRecognition(
+  options: UseSpeechRecognitionOptions = {}
+): UseSpeechRecognitionResult {
+  const { lang = 'zh-CN', continuous = false } = options;
+
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
-  const [confidence, setConfidence] = useState<number | undefined>(undefined);
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-
-  const isSupported =
-    typeof window !== 'undefined' &&
-    Boolean(
-      (window as SpeechRecognitionWindow).SpeechRecognition ||
-        (window as SpeechRecognitionWindow).webkitSpeechRecognition
-    );
+  const [confidence, setConfidence] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const isSupported = getCtor() !== null;
 
   useEffect(() => {
-    if (!isSupported) {
-      return;
-    }
-
-    const recognitionConstructor =
-      (window as SpeechRecognitionWindow).SpeechRecognition ||
-      (window as SpeechRecognitionWindow).webkitSpeechRecognition;
-    if (!recognitionConstructor) {
-      return;
-    }
-
-    const recognition = new recognitionConstructor();
-    recognition.continuous = continuous;
-    recognition.interimResults = interimResults;
-    recognition.lang = lang;
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (event) => {
-      // Find the final result (not interim)
-      let finalResult: SpeechRecognitionAlternativeLike | undefined;
-      for (let i = event.results.length - 1; i >= 0; i--) {
-        if (event.results[i]?.[0]?.isFinal) {
-          finalResult = event.results[i]?.[0];
-          break;
-        }
-      }
-      
-      // If no final result, use the last interim
-      if (!finalResult) {
-        const last = event.results[event.results.length - 1]?.[0];
-        if (last) {
-          finalResult = last;
-        }
-      }
-      
-      if (!finalResult) {
-        return;
-      }
-
-      let text = finalResult.transcript.trim();
-      
-      // Normalize punctuation then check duplicates
-      const normalized = text.replace(/[。！？，、]/g, ' ').replace(/\s+/g, ' ').trim();
-      const parts = normalized.split(/\s+/);
-      
-      if (parts.length >= 2) {
-        // Find last unique position (where duplicates start)
-        let lastUniqueIdx = 0;
-        for (let i = parts.length - 1; i >= 1; i--) {
-          const current = parts[i].replace(/[。！？？！,，、.]/g, '');
-          const prev = parts[i - 1].replace(/[。！？？！,，、.]/g, '');
-          if (current !== prev) {
-            lastUniqueIdx = i;
-            break;
-          }
-        }
-        text = parts.slice(lastUniqueIdx).join(' ');
-      }
-      
-      // Remove any remaining repeats
-      const cleaned: string[] = [];
-      for (const p of text.split(/\s+/)) {
-        const clean = p.replace(/[。！？？！,，、.]/g, '');
-        if (cleaned[cleaned.length - 1]?.replace(/[。！？？！,，、.]/g, '') !== clean && 
-            cleaned[cleaned.length - 2]?.replace(/[。！？？！,，、.]/g, '') !== clean) {
-          cleaned.push(p);
-        }
-      }
-      text = cleaned.join(' ');
-
-      startTransition(() => {
-        setTranscript(text);
-        setConfidence(finalResult!.confidence);
-      });
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-    };
-
-    recognition.onerror = () => {
-      setIsListening(false);
-    };
-
-    recognitionRef.current = recognition;
-
     return () => {
-      recognition.stop();
-      recognitionRef.current = null;
+      try { recRef.current?.abort(); } catch { /* noop */ }
+      recRef.current = null;
     };
-  }, [continuous, interimResults, isSupported, lang]);
+  }, []);
 
-  const resetTranscript = () => {
-    setTranscript('');
-    setConfidence(undefined);
-  };
-
-  const startListening = () => {
-    if (!recognitionRef.current) {
+  const startListening = useCallback(() => {
+    const Ctor = getCtor();
+    if (!Ctor) {
+      setError('Trình duyệt không hỗ trợ Speech Recognition');
       return;
     }
+    setError(null);
+    setTranscript('');
+    setConfidence(0);
+
+    const rec = new Ctor();
+    rec.lang = lang;
+    rec.continuous = continuous;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    rec.onresult = (event) => {
+      let interim = '';
+      let finalText = '';
+      let bestConf = 0;
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const alt = res[0];
+        if (res.isFinal) {
+          finalText += alt.transcript;
+          if (alt.confidence && alt.confidence > bestConf) bestConf = alt.confidence;
+        } else {
+          interim += alt.transcript;
+        }
+      }
+      setTranscript((finalText || interim).trim());
+      if (bestConf > 0) setConfidence(bestConf);
+    };
+    rec.onerror = (e) => {
+      const map: Record<string, string> = {
+        'no-speech': 'Không nghe thấy gì, thử nói to hơn.',
+        'audio-capture': 'Không truy cập được micro.',
+        'not-allowed': 'Micro bị chặn. Vui lòng cấp quyền.',
+        'network': 'Lỗi mạng khi nhận diện giọng nói.',
+      };
+      setError(map[e.error] ?? `Lỗi: ${e.error}`);
+      setIsListening(false);
+    };
+    rec.onend = () => setIsListening(false);
 
     try {
-      resetTranscript();
-      recognitionRef.current.start();
+      rec.start();
+      recRef.current = rec;
       setIsListening(true);
-    } catch {
-      setIsListening(false);
+    } catch (err) {
+      console.error('SpeechRecognition.start failed', err);
+      setError('Không thể bắt đầu nhận diện giọng nói.');
     }
-  };
+  }, [lang, continuous]);
 
-  const stopListening = () => {
-    if (!recognitionRef.current) {
-      return;
-    }
-
-    recognitionRef.current.stop();
+  const stopListening = useCallback(() => {
+    try { recRef.current?.stop(); } catch { /* noop */ }
     setIsListening(false);
-  };
+  }, []);
+
+  const resetTranscript = useCallback(() => {
+    setTranscript('');
+    setConfidence(0);
+    setError(null);
+  }, []);
 
   return {
-    confidence,
     isListening,
     isSupported,
-    resetTranscript,
+    transcript,
+    confidence,
+    error,
     startListening,
     stopListening,
-    transcript,
+    resetTranscript,
   };
 }

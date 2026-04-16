@@ -1,475 +1,234 @@
-import { textToPinyin } from '@/lib/pinyin';
-import {
+// Pronunciation scoring: combines text-match (from speech recognition)
+// with audio features + reference comparison to produce differentiated scores.
+
+import type {
   PronunciationAssessment,
   PronunciationAudioMetrics,
   PronunciationCharacterResult,
 } from '@/types';
+import type { ComparisonResult } from './audioAnalysis';
+import { textToPinyin, extractChinese } from './pinyin';
 
-interface BuildPronunciationAssessmentInput {
+export interface BuildInput {
   targetText: string;
   recognizedText: string;
   confidence?: number;
   audioMetrics?: PronunciationAudioMetrics;
+  comparison?: ComparisonResult;
 }
 
-type AlignmentStep =
-  | { type: 'match'; expected: string; actual: string }
-  | { type: 'replace'; expected: string; actual: string }
-  | { type: 'insert'; actual: string }
-  | { type: 'delete'; expected: string };
-
-const CHINESE_CHARACTER_REGEX = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u;
-
-export function normalizeChineseText(text: string): string {
-  return Array.from(text)
-    .filter((character) => CHINESE_CHARACTER_REGEX.test(character))
-    .join('');
+function clamp(v: number, lo = 0, hi = 100): number {
+  return Math.max(lo, Math.min(hi, v));
 }
 
-function clampScore(score: number): number {
-  return Math.max(0, Math.min(100, Math.round(score)));
-}
+// ---- Character-level alignment ----
 
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
+function alignCharacters(target: string, recognized: string): PronunciationCharacterResult[] {
+  const t = Array.from(extractChinese(target));
+  const r = Array.from(extractChinese(recognized));
+  const results: PronunciationCharacterResult[] = [];
 
-function normalizePinyin(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z]/gi, '')
-    .toLowerCase();
-}
-
-function levenshteinDistance(source: string, target: string): number {
-  if (source === target) {
-    return 0;
-  }
-
-  if (!source.length) {
-    return target.length;
-  }
-
-  if (!target.length) {
-    return source.length;
-  }
-
-  const rows = source.length + 1;
-  const cols = target.length + 1;
-  const dp = Array.from({ length: rows }, () => Array.from({ length: cols }, () => 0));
-
-  for (let row = 0; row < rows; row += 1) {
-    dp[row][0] = row;
-  }
-
-  for (let col = 0; col < cols; col += 1) {
-    dp[0][col] = col;
-  }
-
-  for (let row = 1; row < rows; row += 1) {
-    for (let col = 1; col < cols; col += 1) {
-      const substitutionCost = source[row - 1] === target[col - 1] ? 0 : 1;
-      dp[row][col] = Math.min(
-        dp[row - 1][col] + 1,
-        dp[row][col - 1] + 1,
-        dp[row - 1][col - 1] + substitutionCost
-      );
+  // Simple LCS-based alignment
+  const m = t.length, n = r.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      dp[i][j] = t[i - 1] === r[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
     }
   }
 
-  return dp[source.length][target.length];
-}
-
-function isClosePronunciation(expectedCharacter: string, actualCharacter: string): boolean {
-  const expectedPinyin = normalizePinyin(textToPinyin(expectedCharacter));
-  const actualPinyin = normalizePinyin(textToPinyin(actualCharacter));
-
-  if (!expectedPinyin || !actualPinyin) {
-    return false;
+  const matched = new Set<number>();
+  const matchedR = new Set<number>();
+  let i = m, j = n;
+  while (i > 0 && j > 0) {
+    if (t[i - 1] === r[j - 1]) {
+      matched.add(i - 1);
+      matchedR.add(j - 1);
+      i--; j--;
+    } else if (dp[i - 1][j] >= dp[i][j - 1]) i--;
+    else j--;
   }
 
-  if (expectedPinyin === actualPinyin) {
-    return true;
-  }
-
-  if (levenshteinDistance(expectedPinyin, actualPinyin) <= 1) {
-    return true;
-  }
-
-  return (
-    expectedPinyin.length > 2 &&
-    actualPinyin.length > 2 &&
-    expectedPinyin.slice(0, 2) === actualPinyin.slice(0, 2)
-  );
-}
-
-function buildAlignment(expected: string[], actual: string[]): AlignmentStep[] {
-  const rows = expected.length + 1;
-  const cols = actual.length + 1;
-  const dp = Array.from({ length: rows }, () => Array.from({ length: cols }, () => 0));
-
-  for (let row = 0; row < rows; row += 1) {
-    dp[row][0] = row;
-  }
-
-  for (let col = 0; col < cols; col += 1) {
-    dp[0][col] = col;
-  }
-
-  for (let row = 1; row < rows; row += 1) {
-    for (let col = 1; col < cols; col += 1) {
-      if (expected[row - 1] === actual[col - 1]) {
-        dp[row][col] = dp[row - 1][col - 1];
-        continue;
+  for (let k = 0; k < t.length; k++) {
+    const ch = t[k];
+    const expectedPinyin = textToPinyin(ch);
+    if (matched.has(k)) {
+      results.push({ character: ch, status: 'correct', expectedPinyin, actualCharacter: ch, actualPinyin: expectedPinyin });
+    } else {
+      // Check same-pinyin partial match from unmatched recognized chars
+      const partial = r.find((rc, idx) => !matchedR.has(idx) && textToPinyin(rc).replace(/[̄́̌̀]/g, '') === expectedPinyin.replace(/[̄́̌̀]/g, ''));
+      if (partial) {
+        results.push({ character: ch, status: 'partial', expectedPinyin, actualCharacter: partial, actualPinyin: textToPinyin(partial) });
+      } else {
+        results.push({ character: ch, status: 'wrong', expectedPinyin });
       }
-
-      dp[row][col] = Math.min(
-        dp[row - 1][col] + 1,
-        dp[row][col - 1] + 1,
-        dp[row - 1][col - 1] + 1
-      );
     }
   }
+  return results;
+}
 
-  const alignment: AlignmentStep[] = [];
-  let row = expected.length;
-  let col = actual.length;
+// ---- Sub-scores ----
 
-  while (row > 0 || col > 0) {
-    if (
-      row > 0 &&
-      col > 0 &&
-      expected[row - 1] === actual[col - 1] &&
-      dp[row][col] === dp[row - 1][col - 1]
-    ) {
-      alignment.unshift({
-        type: 'match',
-        expected: expected[row - 1],
-        actual: actual[col - 1],
-      });
-      row -= 1;
-      col -= 1;
-      continue;
-    }
-
-    if (row > 0 && col > 0 && dp[row][col] === dp[row - 1][col - 1] + 1) {
-      alignment.unshift({
-        type: 'replace',
-        expected: expected[row - 1],
-        actual: actual[col - 1],
-      });
-      row -= 1;
-      col -= 1;
-      continue;
-    }
-
-    if (row > 0 && dp[row][col] === dp[row - 1][col] + 1) {
-      alignment.unshift({
-        type: 'delete',
-        expected: expected[row - 1],
-      });
-      row -= 1;
-      continue;
-    }
-
-    alignment.unshift({
-      type: 'insert',
-      actual: actual[col - 1],
-    });
-    col -= 1;
+function scoreAccuracy(chars: PronunciationCharacterResult[], confidence?: number): number {
+  if (chars.length === 0) return 0;
+  let pts = 0;
+  for (const c of chars) {
+    if (c.status === 'correct') pts += 1;
+    else if (c.status === 'partial') pts += 0.5;
   }
-
-  return alignment;
+  const ratio = pts / chars.length;
+  // Confidence modulates: high confidence boosts, low penalises
+  const conf = typeof confidence === 'number' ? confidence : 0.8;
+  const confAdj = 0.85 + conf * 0.15; // 0.85..1.0
+  return clamp(ratio * 100 * confAdj);
 }
 
-function uniqueCharacters(characters: string[]): string[] {
-  return [...new Set(characters.filter(Boolean))];
+function scoreCompleteness(chars: PronunciationCharacterResult[]): number {
+  if (chars.length === 0) return 0;
+  const spoken = chars.filter(c => c.status !== 'wrong').length;
+  return clamp((spoken / chars.length) * 100);
 }
+
+// Fluency: based on speech ratio and pause count
+function scoreFluency(m?: PronunciationAudioMetrics): number {
+  if (!m) return 70; // neutral when unknown
+  const ratio = m.speechRatio ?? 0;
+  let score = clamp(40 + ratio * 70); // ratio 1 → 110 → clamped
+  // Penalise long pauses
+  score -= m.longPauseCount * 8;
+  score -= Math.max(0, m.pauseCount - 2) * 3;
+  // Duration sanity
+  if (m.durationMs < 300) score -= 15; // too short
+  if (m.durationMs > 8000) score -= 10; // too long/dragged
+  return clamp(score);
+}
+
+// Tone: pitch shape similarity vs reference. Without reference, use pitch variability heuristic.
+function scoreTone(m?: PronunciationAudioMetrics, cmp?: ComparisonResult): number {
+  if (cmp) {
+    // Pitch shape is the dominant signal
+    const shape = cmp.pitchShapeSimilarity; // 0..1
+    const rangeMatch = 1 - Math.min(1, Math.abs(1 - cmp.pitchRangeRatio));
+    return clamp(shape * 80 + rangeMatch * 20);
+  }
+  if (!m || !m.pitchStdDevHz) return 65;
+  // Some pitch variation = engaged with tones. Too flat = bad.
+  const variation = m.pitchStdDevHz;
+  const normalized = Math.min(1, variation / 40); // 40Hz stddev ~ healthy
+  return clamp(40 + normalized * 60);
+}
+
+// Clarity: based on peak RMS vs average (contrast) and voiced frame count
+function scoreClarity(m?: PronunciationAudioMetrics, cmp?: ComparisonResult): number {
+  if (cmp) {
+    // Energy shape match + adequate loudness
+    const shape = cmp.energyShapeSimilarity;
+    return clamp(shape * 85 + 15);
+  }
+  if (!m) return 70;
+  if (m.voicedFrameCount < 5) return clamp(30);
+  const contrast = m.peakRms > 0 ? m.averageRms / m.peakRms : 0; // 0..1
+  // Moderate contrast ~0.3 ideal; too low = mumble, too high = clipping/noise
+  const ideal = 1 - Math.min(1, Math.abs(contrast - 0.35) / 0.35);
+  let score = 50 + ideal * 40;
+  if (m.averageRms < 0.01) score -= 20; // too quiet
+  return clamp(score);
+}
+
+// Rhythm: duration and pause structure vs reference, else heuristic
+function scoreRhythm(m?: PronunciationAudioMetrics, cmp?: ComparisonResult): number {
+  if (cmp) {
+    const durMatch = 1 - Math.min(1, Math.abs(1 - cmp.durationRatio));
+    const energyShape = cmp.energyShapeSimilarity;
+    return clamp(durMatch * 50 + energyShape * 50);
+  }
+  if (!m) return 70;
+  // Prefer 1 speech segment (no long pauses), duration 500-4000ms
+  let score = 80;
+  score -= m.longPauseCount * 15;
+  if (m.durationMs < 400 || m.durationMs > 6000) score -= 20;
+  return clamp(score);
+}
+
+// Audio-composite score
+function scoreAudio(fluency: number, tone: number, clarity: number, rhythm: number): number {
+  return clamp(fluency * 0.3 + tone * 0.3 + clarity * 0.2 + rhythm * 0.2);
+}
+
+// ---- Summary & feedback ----
 
 function buildFeedback(
-  overallScore: number,
-  accuracyScore: number,
-  completenessScore: number,
-  confidenceScore: number,
-  fluencyScore: number,
-  toneScore: number,
-  clarityScore: number,
-  rhythmScore: number,
-  missingCharacters: string[],
-  extraCharacters: string[]
-): { summary: string; feedback: string[] } {
-  const feedback: string[] = [];
-
-  if (accuracyScore >= 90) {
-    feedback.push('Do chinh xac rat tot. Ban co the doc nhanh hon mot chut de luyen su tu nhien.');
-  } else if (accuracyScore >= 75) {
-    feedback.push('Ban doc kha dung roi. Thu tach tung cum ngan va nhan ro am dau, am cuoi.');
-  } else {
-    feedback.push('He thong nghe ra kha nhieu khac biet. Thu doc cham hon va bam sat pinyin cua cau mau.');
-  }
-
-  if (completenessScore < 85) {
-    feedback.push('Ban co ve da bo sot mot vai am tiet. Thu doc tron cau va giu nhip deu hon.');
-  }
-
-  if (confidenceScore < 70) {
-    feedback.push('Do tin cay nhan dien chua cao. Thu noi ro hon, gan microphone hon va giam tap am xung quanh.');
-  }
-
-  if (fluencyScore < 70) {
-    feedback.push('Nhip doc chua deu. Thu doc thanh tung cum ngan, giu toc do on dinh va tranh ngat qua som.');
-  }
-
-  if (toneScore < 70) {
-    feedback.push('Cao do giong van con kha phang. Thu len xuong ro hon o nhung am tiet co thanh dieu khac nhau.');
-  }
-
-  if (clarityScore < 70) {
-    feedback.push('Am luong hoac do ro chua tot. Thu noi sat mic hon va day hoi ro o dau moi am tiet.');
-  }
-
-  if (rhythmScore < 70) {
-    feedback.push('Truong do cau hoi nhanh/cham chua deu. Thu shadowing theo ban mau de can lai nhip.');
-  }
-
-  if (missingCharacters.length > 0) {
-    feedback.push(`Cac am tiet can luyen them: ${missingCharacters.join(', ')}.`);
-  }
-
-  if (extraCharacters.length > 0) {
-    feedback.push(`He thong nghe ra them hoac nham thanh: ${extraCharacters.join(', ')}.`);
-  }
-
-  const summary =
-    overallScore >= 90
-      ? 'Rat tot'
-      : overallScore >= 75
-        ? 'Kha on'
-        : overallScore >= 55
-          ? 'Can luyen them'
-          : 'Nen doc cham va ro hon';
-
-  return {
-    summary,
-    feedback: feedback.slice(0, 4),
-  };
+  accuracy: number,
+  fluency: number,
+  tone: number,
+  clarity: number,
+  rhythm: number
+): string[] {
+  const tips: string[] = [];
+  if (accuracy < 70) tips.push('Đọc lại chính xác từng chữ, chậm hơn để phát âm rõ.');
+  if (tone < 65) tips.push('Chú ý thanh điệu — thử nhấn nhá cao/thấp giống audio mẫu.');
+  if (clarity < 65) tips.push('Nói to hơn và rõ hơn, tránh lẩm bẩm.');
+  if (fluency < 65) tips.push('Giảm ngắt quãng — cố gắng nói liền mạch.');
+  if (rhythm < 65) tips.push('Nhịp điệu chưa đều — thử bắt chước tốc độ của audio mẫu.');
+  if (tips.length === 0) tips.push('Phát âm rất tốt! Tiếp tục giữ phong độ.');
+  return tips;
 }
 
-function scoreAroundRange(value: number | undefined, min: number, idealMin: number, idealMax: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return 45;
-  }
-
-  if (value < min || value > max) {
-    return 20;
-  }
-
-  if (value >= idealMin && value <= idealMax) {
-    return 100;
-  }
-
-  if (value < idealMin) {
-    const ratio = (value - min) / Math.max(idealMin - min, 1);
-    return clampScore(ratio * 100);
-  }
-
-  const ratio = (max - value) / Math.max(max - idealMax, 1);
-  return clampScore(ratio * 100);
+function summarize(overall: number): string {
+  if (overall >= 90) return 'Xuất sắc';
+  if (overall >= 80) return 'Rất tốt';
+  if (overall >= 70) return 'Tốt';
+  if (overall >= 55) return 'Tạm được';
+  if (overall >= 35) return 'Cần luyện thêm';
+  return 'Cần cải thiện';
 }
 
-function buildAudioScores(
-  audioMetrics: PronunciationAudioMetrics | undefined,
-  targetLength: number,
-  recognizedLength: number
-) {
-  if (!audioMetrics) {
-    return {
-      audioScore: 68,
-      clarityScore: 68,
-      fluencyScore: 68,
-      rhythmScore: 68,
-      toneScore: 68,
-    };
-  }
+export function buildPronunciationAssessment(input: BuildInput): PronunciationAssessment {
+  const { targetText, recognizedText, confidence, audioMetrics, comparison } = input;
+  const targetPinyin = textToPinyin(targetText);
+  const recognizedPinyin = textToPinyin(recognizedText);
+  const characterResults = alignCharacters(targetText, recognizedText);
 
-  const speakingDurationSec = Math.max(audioMetrics.speechDurationMs / 1000, 0.6);
-  const totalDurationSec = Math.max(audioMetrics.durationMs / 1000, 0.8);
-  const recognizedCharsPerSec = recognizedLength / speakingDurationSec;
-  const targetCharsPerSec = targetLength / totalDurationSec;
+  const accuracyScore = scoreAccuracy(characterResults, confidence);
+  const completenessScore = scoreCompleteness(characterResults);
+  const confidenceScore = clamp((confidence ?? 0.8) * 100);
+  const fluencyScore = scoreFluency(audioMetrics);
+  const toneScore = scoreTone(audioMetrics, comparison);
+  const clarityScore = scoreClarity(audioMetrics, comparison);
+  const rhythmScore = scoreRhythm(audioMetrics, comparison);
+  const audioScore = scoreAudio(fluencyScore, toneScore, clarityScore, rhythmScore);
 
-  // More granular volume scoring with wider range
-  const volumeScore = scoreAroundRange(audioMetrics.averageRms, 0.005, 0.02, 0.15, 0.3);
-  const speechRatioScore = scoreAroundRange(audioMetrics.speechRatio, 0.15, 0.35, 0.9, 0.98);
-  const clarityScore = clampScore(volumeScore * 0.55 + speechRatioScore * 0.45);
-
-  // Granular cadence scoring
-  const cadenceScore = scoreAroundRange(recognizedCharsPerSec, 0.5, 1.8, 4.5, 6.0);
-  const pausePenalty = audioMetrics.pauseCount * 8 + audioMetrics.longPauseCount * 20;
-  const fluencyScore = clampScore(Math.max(0, cadenceScore - pausePenalty));
-
-  // Granular pitch scoring for tone detection
-  const pitchRangeScore = scoreAroundRange(audioMetrics.pitchRangeHz, 10, 35, 180, 280);
-  const pitchStdScore = scoreAroundRange(audioMetrics.pitchStdDevHz, 5, 15, 80, 130);
-  const toneScore = clampScore(pitchRangeScore * 0.5 + pitchStdScore * 0.5);
-
-  // Granular rhythm scoring
-  const expectedDurationSec = Math.max(targetLength * 0.4, 1.0);
-  const durationRatio = clamp01(
-    1 - Math.abs(totalDurationSec - expectedDurationSec) / Math.max(expectedDurationSec * 0.8, 0.5)
-  );
-  const durationScore = clampScore(durationRatio * 100);
-  const targetRateScore = scoreAroundRange(targetCharsPerSec, 0.5, 1.5, 4.5, 5.5);
-  const rhythmScore = clampScore(durationScore * 0.5 + targetRateScore * 0.5);
-
-  // Audio score with more sensitivity
-  const audioScore = clampScore(
-    clarityScore * 0.25 +
-      fluencyScore * 0.3 +
-      toneScore * 0.3 +
-      rhythmScore * 0.15
+  // Overall: accuracy is primary (40%), audio composite 50%, confidence 10%
+  const overallScore = clamp(
+    accuracyScore * 0.4 + audioScore * 0.5 + confidenceScore * 0.1
   );
 
-  return {
-    audioScore,
-    clarityScore,
-    fluencyScore,
-    rhythmScore,
-    toneScore,
-  };
-}
-
-export function buildPronunciationAssessment({
-  targetText,
-  recognizedText,
-  confidence,
-  audioMetrics,
-}: BuildPronunciationAssessmentInput): PronunciationAssessment {
-  const normalizedTarget = normalizeChineseText(targetText);
-  const normalizedRecognized = normalizeChineseText(recognizedText);
-  const targetCharacters = Array.from(normalizedTarget);
-  const recognizedCharacters = Array.from(normalizedRecognized);
-  const alignment = buildAlignment(targetCharacters, recognizedCharacters);
-
-  const characterResults: PronunciationCharacterResult[] = alignment.reduce<PronunciationCharacterResult[]>(
-    (results, step) => {
-      if (step.type === 'insert') {
-        return results;
-      }
-
-      if (step.type === 'match') {
-        results.push({
-          character: step.expected,
-          status: 'correct',
-          expectedPinyin: textToPinyin(step.expected),
-          actualCharacter: step.actual,
-          actualPinyin: textToPinyin(step.actual),
-        });
-        return results;
-      }
-
-      if (step.type === 'replace') {
-        results.push({
-          character: step.expected,
-          status: isClosePronunciation(step.expected, step.actual) ? 'partial' : 'wrong',
-          expectedPinyin: textToPinyin(step.expected),
-          actualCharacter: step.actual,
-          actualPinyin: textToPinyin(step.actual),
-        });
-        return results;
-      }
-
-      results.push({
-        character: step.expected,
-        status: 'wrong',
-        expectedPinyin: textToPinyin(step.expected),
-      });
-      return results;
-    },
-    []
-  );
-
-  const matchedCharacters = alignment
-    .filter((step): step is Extract<AlignmentStep, { type: 'match' }> => step.type === 'match')
-    .map((step) => step.expected);
-  const partialCharacters = uniqueCharacters(
-    characterResults
-      .filter((result) => result.status === 'partial')
-      .map((result) => result.character)
-  );
-  const missingCharacters = uniqueCharacters(
-    characterResults
-      .filter((result) => result.status === 'wrong')
-      .map((result) => result.character)
-  );
-  const extraCharacters = uniqueCharacters(
-    alignment
-      .filter((step) => step.type === 'insert' || step.type === 'replace')
-      .map((step) => ('actual' in step ? step.actual : ''))
-  );
-
-  const correctCount = matchedCharacters.length;
-  const partialCount = partialCharacters.length;
-  const weightedMatchCount = correctCount + partialCount * 0.6;
-  const referenceLength = Math.max(targetCharacters.length, 1);
-  const extraPenalty = extraCharacters.length * 0.15;
-  const accuracyScore = clampScore(((weightedMatchCount - extraPenalty) / referenceLength) * 100);
-  const completenessScore = clampScore((weightedMatchCount / referenceLength) * 100);
-  const confidenceScore =
-    typeof confidence === 'number' && Number.isFinite(confidence)
-      ? clampScore(confidence * 100)
-      : clampScore(accuracyScore * 0.7 + completenessScore * 0.3);
-  const {
-    audioScore,
-    clarityScore,
-    fluencyScore,
-    rhythmScore,
-    toneScore,
-  } = buildAudioScores(audioMetrics, targetCharacters.length, recognizedCharacters.length);
-  const overallScore = clampScore(
-    accuracyScore * 0.45 +
-      completenessScore * 0.15 +
-      confidenceScore * 0.08 +
-      fluencyScore * 0.08 +
-      toneScore * 0.1 +
-      clarityScore * 0.07 +
-      rhythmScore * 0.07
-  );
-
-  const { summary, feedback } = buildFeedback(
-    overallScore,
-    accuracyScore,
-    completenessScore,
-    confidenceScore,
-    fluencyScore,
-    toneScore,
-    clarityScore,
-    rhythmScore,
-    missingCharacters,
-    extraCharacters
-  );
+  const matchedCharacters = characterResults.filter(c => c.status === 'correct').map(c => c.character);
+  const partialCharacters = characterResults.filter(c => c.status === 'partial').map(c => c.character);
+  const missingCharacters = characterResults.filter(c => c.status === 'wrong').map(c => c.character);
+  const extraCharacters: string[] = [];
 
   return {
     targetText,
     recognizedText,
-    targetPinyin: textToPinyin(targetText),
-    recognizedPinyin: textToPinyin(recognizedText),
-    overallScore,
-    accuracyScore,
-    completenessScore,
-    confidenceScore,
-    audioScore,
-    fluencyScore,
-    toneScore,
-    clarityScore,
-    rhythmScore,
+    targetPinyin,
+    recognizedPinyin,
+    overallScore: Math.round(overallScore),
+    accuracyScore: Math.round(accuracyScore),
+    completenessScore: Math.round(completenessScore),
+    confidenceScore: Math.round(confidenceScore),
+    audioScore: Math.round(audioScore),
+    fluencyScore: Math.round(fluencyScore),
+    toneScore: Math.round(toneScore),
+    clarityScore: Math.round(clarityScore),
+    rhythmScore: Math.round(rhythmScore),
     matchedCharacters,
     partialCharacters,
     missingCharacters,
     extraCharacters,
     characterResults,
     audioMetrics,
-    summary,
-    feedback,
+    summary: summarize(overallScore),
+    feedback: buildFeedback(accuracyScore, fluencyScore, toneScore, clarityScore, rhythmScore),
   };
 }

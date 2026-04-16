@@ -1,444 +1,302 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Play,
-  Mic,
-  RefreshCcw,
-  ChevronRight,
-  ChevronLeft,
-  History,
-  Target,
-  BookOpen,
-  Sparkles,
-  Lightbulb,
-  X
-} from 'lucide-react';
-import { PronunciationAssessment, PronunciationHistoryEntry } from '@/types';
-import { aiService } from '@/services/ai.service';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Mic, Square, Volume2, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { useLessons } from '@/hooks/useLessons';
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
-import { useLessons, Lesson, LessonExample } from '@/hooks/useLessons';
 import {
-  buildDaySummaries,
-  buildSentenceSummaries,
-  calculateHistoryStreak,
-  averageHistoryScore,
-  formatDayKey
+  appendHistory,
+  clearHistory,
+  groupByDay,
+  loadHistory,
 } from '@/lib/pronunciationHistory';
+import {
+  decodeBlob,
+  extractFeatures,
+  compareFeatures,
+  featuresToMetrics,
+  type AudioFeatures,
+} from '@/lib/audioAnalysis';
+import type {
+  PronunciationAssessment,
+  PronunciationHistoryEntry,
+} from '@/types';
+import { WaveformDisplay } from './WaveformDisplay';
 import { PracticeResultPanel } from './PracticeResultPanel';
 import { PracticeHistoryPanel } from './PracticeHistoryPanel';
-import { WaveformDisplay } from './WaveformDisplay';
+
+interface Target {
+  id: string;
+  text: string;
+  pinyin?: string;
+  translation?: string;
+}
 
 interface PronunciationPracticeProps {
   lessonId?: string;
-  targets?: Array<{
-    id: string;
-    text: string;
-    translation?: string;
-    pinyin?: string;
-  }>;
-  onSpeak: (text: string) => void;
+  targets?: Target[];
+  onSpeak?: (text: string) => void;
 }
 
-const STORAGE_KEY = 'pronunciation-history';
-
 export function PronunciationPractice({ lessonId, targets: providedTargets, onSpeak }: PronunciationPracticeProps) {
-  const [activeTargetIndex, setActiveTargetIndex] = useState(0);
-  const [isRecording, setIsRecording] = useState(false);
+  const { lessons } = useLessons();
+
+  const targets = useMemo<Target[]>(() => {
+    if (providedTargets && providedTargets.length) return providedTargets;
+    if (lessonId) {
+      const lesson = lessons.find(l => l.id === lessonId);
+      if (lesson) {
+        return lesson.examples.map((e, i) => ({
+          id: `${lesson.id}-${i}`,
+          text: e.text,
+          pinyin: e.pinyin,
+          translation: e.translation,
+        }));
+      }
+    }
+    return [];
+  }, [providedTargets, lessonId, lessons]);
+
+  const [index, setIndex] = useState(0);
+  const target = targets[index];
+
+  const {
+    isListening,
+    transcript,
+    confidence,
+    isSupported: isSpeechSupported,
+    startListening,
+    stopListening,
+    resetTranscript,
+  } = useSpeechRecognition({ lang: 'zh-CN' });
+
+  const {
+    isRecording,
+    isSupported: isRecorderSupported,
+    error: recorderError,
+    waveformLive,
+    lastWaveform,
+    startRecording,
+    stopRecording,
+    reset: resetRecorder,
+  } = useAudioRecorder();
+
   const [assessment, setAssessment] = useState<PronunciationAssessment | null>(null);
-  const [isEvaluating, setIsEvaluating] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [isScoring, setIsScoring] = useState(false);
   const [history, setHistory] = useState<PronunciationHistoryEntry[]>([]);
 
-  const { currentLesson, lessonMastery, selectLesson, updateMastery, getLessonStatus } = useLessons(lessonId);
-  const lessonStatus = lessonId ? getLessonStatus(lessonId) : 'not-started';
-  const mastery = lessonId ? lessonMastery[lessonId] : null;
+  // Cache reference audio features per target text
+  const refCacheRef = useRef<Map<string, AudioFeatures>>(new Map());
 
-  const targets = currentLesson?.examples.map((ex: LessonExample, idx: number) => ({
-    id: `${currentLesson.id}-${idx}`,
-    text: ex.text,
-    translation: ex.translation,
-    pinyin: ex.pinyin
-  })) || providedTargets || [];
-
-  const activeTarget = targets[activeTargetIndex];
-  const { isListening, transcript, confidence, isSupported, startListening, stopListening, resetTranscript } = useSpeechRecognition({ lang: 'zh-CN' });
-  
-  // Audio recorder for capturing actual audio for detailed scoring
-  const { audioMetrics, isRecording: isAudioRecording, startRecording: startAudioRecording, stopRecording: stopAudioRecording, waveformData } = useAudioRecorder();
-  
-  const isEvaluatingRef = useRef(false);
-  const lastEvaluatedRef = useRef<string>('');
-
-  // Load history on mount
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        setHistory(JSON.parse(saved));
-      } catch (e) {
-        console.error('Failed to parse history:', e);
-      }
+    setHistory(loadHistory());
+  }, []);
+
+  // Reset result when switching target
+  useEffect(() => {
+    setAssessment(null);
+    resetTranscript();
+    resetRecorder();
+  }, [index, resetTranscript, resetRecorder]);
+
+  const ensureReferenceFeatures = useCallback(async (text: string): Promise<AudioFeatures | null> => {
+    const cached = refCacheRef.current.get(text);
+    if (cached) return cached;
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const buf = await decodeBlob(blob);
+      const feats = extractFeatures(buf);
+      refCacheRef.current.set(text, feats);
+      return feats;
+    } catch (e) {
+      console.warn('Reference audio unavailable', e);
+      return null;
     }
   }, []);
 
-  // Derived stats for history panel
-  const daySummaries = buildDaySummaries(history);
-  const sentenceSummaries = buildSentenceSummaries(history);
-  const streak = calculateHistoryStreak(history);
-
-  const todayKey = formatDayKey(Date.now());
-  const todayEntries = history.filter(h => formatDayKey(h.timestamp) === todayKey);
-  const todayAverage = averageHistoryScore(todayEntries);
-  const todayCount = todayEntries.length;
-
-  const evaluateResult = useCallback(async (recognizedText: string, recognizedConfidence: number | undefined) => {
-    if (!activeTarget || isEvaluatingRef.current) return;
-    isEvaluatingRef.current = true;
-    setIsEvaluating(true);
-
-    try {
-      const result = await aiService.evaluatePronunciation(
-        activeTarget.text,
-        recognizedText,
-        recognizedConfidence ?? 0,
-        audioMetrics
-      );
-
-      if (result) {
-        setAssessment(result);
-
-        const newEntry: PronunciationHistoryEntry = {
-          id: `practice-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          timestamp: Date.now(),
-          assessment: result
-        };
-        const updatedHistory = [newEntry, ...history];
-        setHistory(updatedHistory);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedHistory));
-      }
-    } catch (error) {
-      console.error('Evaluation failed:', error);
-    } finally {
-      setIsEvaluating(false);
-      isEvaluatingRef.current = false;
-    }
-  }, [activeTarget, history, audioMetrics]);
-
-  // When speech recognition stops and we have a transcript, evaluate it
-  useEffect(() => {
-    if (!isListening && transcript && !isEvaluatingRef.current && transcript !== lastEvaluatedRef.current) {
-      lastEvaluatedRef.current = transcript;
-      evaluateResult(transcript, confidence);
-    }
-  }, [isListening, transcript, confidence, evaluateResult]);
-
-  const handleRecord = () => {
-    if (!activeTarget || isEvaluating) return;
-
-    if (isListening) {
-      // Stop both speech recognition and audio recording
-      stopListening();
-      stopAudioRecording();
-    } else {
-      resetTranscript();
-      lastEvaluatedRef.current = '';
-      setAssessment(null);
-      setIsRecording(true);
-      // Start audio recording first, then speech recognition
-      startAudioRecording();
-      startListening();
-    }
-  };
-
-  const handleSelectTarget = (index: number) => {
-    if (index === activeTargetIndex) return;
-    setActiveTargetIndex(index);
+  const handleStart = useCallback(async () => {
+    if (!target) return;
     setAssessment(null);
     resetTranscript();
-    lastEvaluatedRef.current = '';
+    resetRecorder();
+    // Kick off reference fetch in background (non-blocking)
+    ensureReferenceFeatures(target.text);
+    await startRecording();
+    if (isSpeechSupported) startListening();
+  }, [target, resetTranscript, resetRecorder, startRecording, startListening, isSpeechSupported, ensureReferenceFeatures]);
+
+  const handleStop = useCallback(async () => {
+    if (!target) return;
     if (isListening) stopListening();
-  };
-
-  // Sync isRecording with isListening
-  useEffect(() => {
-    if (!isListening) {
-      setIsRecording(false);
+    const recResult = await stopRecording();
+    setIsScoring(true);
+    try {
+      const refFeatures = await ensureReferenceFeatures(target.text);
+      const comparison = recResult && refFeatures ? compareFeatures(recResult.features, refFeatures) : undefined;
+      const res = await fetch('/api/pronunciation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetText: target.text,
+          recognizedText: transcript,
+          confidence,
+          audioMetrics: recResult ? featuresToMetrics(recResult.features) : undefined,
+          comparison,
+        }),
+      });
+      const data = await res.json();
+      if (data.assessment) {
+        setAssessment(data.assessment);
+        const entry = appendHistory(data.assessment, {
+          sourceTargetId: target.id,
+          sourceTranslation: target.translation,
+        });
+        setHistory(prev => [...prev, entry]);
+      }
+    } catch (e) {
+      console.error('Scoring failed', e);
+    } finally {
+      setIsScoring(false);
     }
-  }, [isListening]);
+  }, [target, isListening, stopListening, stopRecording, transcript, confidence, ensureReferenceFeatures]);
 
-  const nextTarget = () => {
-    if (activeTargetIndex < targets.length - 1) {
-      handleSelectTarget(activeTargetIndex + 1);
-    }
-  };
+  const canRecord = isRecorderSupported && !!target;
 
-  const prevTarget = () => {
-    if (activeTargetIndex > 0) {
-      handleSelectTarget(activeTargetIndex - 1);
-    }
-  };
+  const handlePrev = () => setIndex(i => Math.max(0, i - 1));
+  const handleNext = () => setIndex(i => Math.min(targets.length - 1, i + 1));
 
-  const isLastExample = activeTargetIndex === targets.length - 1;
-  const isFirstExample = activeTargetIndex === 0;
-  const progress = targets.length > 0 ? ((activeTargetIndex + 1) / targets.length) * 100 : 0;
-  const hasPracticedAll = progress === 100;
+  const days = useMemo(() => groupByDay(history), [history]);
 
-  const handleComplete = () => {
-    if (lessonId) {
-      // Silent completion - no notification
-    }
-  };
-
-  useEffect(() => {
-    if (lessonId && assessment) {
-      const score = (assessment.accuracyScore + assessment.toneScore) / 2;
-      const completed = activeTargetIndex + 1;
-      updateMastery(lessonId, score, completed);
-    }
-  }, [assessment, lessonId, activeTargetIndex, updateMastery]);
-
-  if (targets.length === 0 && !currentLesson) {
+  if (targets.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-        <div className="mb-6 flex h-24 w-24 items-center justify-center rounded-[3rem] bg-brand-primary/10 text-brand-primary">
-          <History className="h-12 w-12" />
-        </div>
-        <h3 className="text-2xl font-bold text-text-main">No Practice Material Yet</h3>
-        <p className="mt-2 max-w-sm text-sm font-medium text-text-muted">
-           Hãy trò chuyện với Xiao Ming trước để thu thập các câu hội thoại cần luyện tập nhé!
-        </p>
-      </div>
-    );
-  }
-
-  if (targets.length === 0 && currentLesson) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-        <div className="mb-6 flex h-24 w-24 items-center justify-center rounded-[3rem] bg-brand-primary/10 text-brand-primary">
-          <BookOpen className="h-12 w-12" />
-        </div>
-        <h3 className="text-2xl font-bold text-text-main">{currentLesson.title}</h3>
-        <p className="mt-2 max-w-sm text-sm font-medium text-text-muted">
-          {currentLesson.description}
-        </p>
+      <div className="flex h-full items-center justify-center text-sm text-gray-500">
+        Chưa có câu luyện tập nào.
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2 h-full min-h-0">
-      {/* Header - Ultra compact */}
-      <div className="flex items-center justify-between flex-shrink-0">
-        <div>
-          {currentLesson ? (
-            <div className="flex items-center gap-1.5">
-              <BookOpen className="h-3.5 w-3.5 text-brand-primary" />
-              <h2 className="text-sm font-bold text-text-main">{currentLesson.title}</h2>
-              {lessonStatus === 'mastered' && (
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              )}
+    <div className="flex h-full gap-4 overflow-hidden">
+      {/* Main column */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pr-2">
+        {/* Target card */}
+        <div className="rounded-3xl bg-white p-6 ring-1 ring-gray-100">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
+              Câu {index + 1}/{targets.length}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handlePrev}
+                disabled={index === 0}
+                className="rounded-xl p-2 text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-30"
+                aria-label="Câu trước"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={index === targets.length - 1}
+                className="rounded-xl p-2 text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-30"
+                aria-label="Câu sau"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
-          ) : (
-            <h2 className="text-sm font-bold text-text-main">Luyện phát âm</h2>
-          )}
-        </div>
-        <button
-           onClick={() => setShowHistory(!showHistory)}
-           className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold ${
-             showHistory ? 'bg-brand-primary text-white' : 'bg-white text-text-muted ring-1 ring-gray-100'
-           }`}
-        >
-          <History className="h-3 w-3" />
-        </button>
-      </div>
-
-      {/* Progress bar inline */}
-      {currentLesson && targets.length > 1 && (
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <div className="flex-1 h-1 rounded-full bg-gray-100">
-            <motion.div 
-              className="h-full bg-brand-primary rounded-full"
-              initial={{ width: 0 }}
-              animate={{ width: `${progress}%` }}
-            />
           </div>
-          <span className="text-[10px] text-text-muted">{Math.round(progress)}%</span>
-        </div>
-      )}
 
-      <div className="flex-1 min-h-0 overflow-hidden">
-        <AnimatePresence mode="wait">
-          {showHistory ? (
-            <motion.div
-              key="history"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="flex-1"
+          <div className="mt-3 text-4xl font-bold text-gray-900">{target.text}</div>
+          {target.pinyin && <div className="mt-1 text-base font-medium text-brand-primary">{target.pinyin}</div>}
+          {target.translation && <div className="mt-1 text-sm text-gray-500">{target.translation}</div>}
+
+          {onSpeak && (
+            <button
+              type="button"
+              onClick={() => onSpeak(target.text)}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-primary/10 px-3 py-2 text-xs font-bold text-brand-primary transition-colors hover:bg-brand-primary hover:text-white"
             >
-              <PracticeHistoryPanel
-                daySummaries={daySummaries}
-                history={history}
-                sentenceSummaries={sentenceSummaries}
-                streak={streak}
-                todayAverage={todayAverage}
-                todayCount={todayCount}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="practice"
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.02 }}
-              className="flex flex-col gap-2 h-full"
-            >
-              {/* Main practice area - Ultra compact */}
-              <div className="flex flex-col gap-2 flex-1 min-h-0">
-                {/* Target Card - Ultra compact */}
-                <div className="relative overflow-hidden rounded-[1.25rem] bg-white p-3 shadow-sm ring-1 ring-gray-100 flex-shrink-0">
-                  <div className="absolute right-0 top-0 p-2 opacity-5">
-                    <Target className="h-12 w-12" />
-                  </div>
-
-                  <div className="relative z-10">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="inline-block rounded-full bg-brand-primary/10 px-1.5 py-0.5 text-[9px] font-bold text-brand-primary uppercase ring-1 ring-brand-primary/20">
-                        {activeTargetIndex + 1}/{targets.length}
-                      </span>
-                      {lessonId && mastery && (
-                        <span className="text-[9px] font-medium text-amber-500">★{mastery.masteryScore}%</span>
-                      )}
-                    </div>
-
-                    <h3 className="text-lg font-bold text-text-main leading-tight mb-0.5">
-                      {activeTarget.text}
-                    </h3>
-                    
-                    {activeTarget.pinyin && (
-                      <p className="text-[10px] font-medium text-text-muted/70">
-                        {activeTarget.pinyin}
-                      </p>
-                    )}
-                    
-                    {activeTarget.translation && (
-                      <p className="text-[10px] font-medium text-text-muted/60">
-                        {activeTarget.translation}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Controls Row - Ultra compact */}
-                <div className="flex items-center justify-center gap-2 p-2 bg-white rounded-[0.75rem] shadow-sm ring-1 ring-gray-100 flex-shrink-0">
-                  <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => onSpeak(activeTarget.text)}
-                      className="flex h-8 w-8 items-center justify-center rounded-md bg-bg-main text-text-main shadow ring-1 ring-gray-100 transition-all hover:bg-brand-primary hover:text-white"
-                      title="Nghe mẫu"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                  </motion.button>
-
-                  <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={handleRecord}
-                      disabled={isEvaluating || !isSupported}
-                      className={`flex h-10 w-10 items-center justify-center rounded-lg shadow-md transition-all ${
-                        isRecording
-                        ? 'bg-red-500 text-white animate-pulse'
-                        : 'bg-brand-primary text-white'
-                      } disabled:opacity-40`}
-                      title={!isSupported ? 'Trình duyệt không hỗ trợ ghi âm' : isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
-                  >
-                      {isEvaluating ? (
-                        <RefreshCcw className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Mic className="h-4 w-4" />
-                      )}
-                  </motion.button>
-
-<motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => { setAssessment(null); resetTranscript(); lastEvaluatedRef.current = ''; }}
-                      className="flex h-8 w-8 items-center justify-center rounded-md bg-bg-main text-text-main shadow ring-1 ring-gray-100 transition-all hover:bg-gray-200"
-                      title="Thử lại"
-                    >
-                      <RefreshCcw className="h-3.5 w-3.5" />
-                  </motion.button>
-                </div>
-
-                {/* Waveform Display */}
-                {(isRecording || waveformData) && (
-                  <div className="bg-white rounded-[0.75rem] p-2 shadow-sm ring-1 ring-gray-100 flex-shrink-0">
-                    <WaveformDisplay
-                      waveformData={waveformData}
-                      isRecording={isRecording}
-                      width={280}
-                      height={50}
-                    />
-                  </div>
-                )}
-
-                {/* Score Panel */}
-                <div className="flex-1 min-h-0 overflow-y-auto">
-                  <AnimatePresence mode="wait">
-                    {assessment ? (
-                      <motion.div
-                        key="result"
-                        initial={{ opacity: 0, y: 3 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -3 }}
-                        className="bg-white rounded-[1.25rem] p-2 shadow-md ring-1 ring-gray-100"
-                      >
-                        <PracticeResultPanel
-                          assessment={assessment}
-                          targetText={activeTarget.text}
-                        />
-                        <div className="flex justify-between mt-1.5 gap-1.5">
-                          <motion.button
-                            whileHover={{ x: -1 }}
-                            onClick={prevTarget}
-                            disabled={isFirstExample}
-                            className="flex items-center gap-0.5 rounded-md bg-white px-2 py-1.5 font-bold text-text-main ring-1 ring-gray-200 text-[10px] transition-all hover:bg-gray-50 disabled:opacity-30"
-                          >
-                            <ChevronLeft className="h-3 w-3" />
-                            Trước
-                          </motion.button>
-                          <motion.button
-                            whileHover={{ x: 1 }}
-                            onClick={isLastExample ? handleComplete : nextTarget}
-                            className="flex items-center gap-0.5 rounded-md bg-text-main px-3 py-1.5 font-bold text-white text-[10px] shadow transition-all hover:bg-black"
-                          >
-                            {isLastExample ? '✓ Xong' : 'Tiếp '}
-                            {!isLastExample && <ChevronRight className="h-3 w-3" />}
-                          </motion.button>
-                        </div>
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="placeholder"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="flex items-center justify-center p-3 bg-white rounded-[1.25rem] shadow-sm ring-1 ring-gray-100"
-                      >
-                        <p className="text-[10px] font-medium text-text-muted">Nhấn mic để luyện tập</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-            </motion.div>
+              <Volume2 className="h-4 w-4" /> Nghe mẫu
+            </button>
           )}
-        </AnimatePresence>
+        </div>
+
+        {/* Recorder */}
+        <div className="rounded-3xl bg-white p-6 ring-1 ring-gray-100">
+          <WaveformDisplay
+            data={isRecording ? waveformLive : (lastWaveform ?? waveformLive)}
+            isActive={isRecording}
+            height={100}
+            empty={recorderError ?? 'Nhấn để bắt đầu'}
+          />
+
+          <div className="mt-4 flex items-center justify-center gap-3">
+            {!isRecording ? (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={handleStart}
+                disabled={!canRecord || isScoring}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-500 text-white shadow-lg shadow-amber-500/30 transition-colors hover:bg-amber-600 focus:outline-none focus:ring-4 focus:ring-amber-300 disabled:opacity-40"
+                aria-label="Bắt đầu ghi âm"
+              >
+                <Mic className="h-7 w-7" />
+              </motion.button>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={handleStop}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30 transition-colors hover:bg-red-600 focus:outline-none focus:ring-4 focus:ring-red-300"
+                aria-label="Dừng ghi âm"
+              >
+                <Square className="h-6 w-6" />
+              </motion.button>
+            )}
+            {(assessment || transcript) && !isRecording && (
+              <button
+                type="button"
+                onClick={handleStart}
+                className="flex items-center gap-1 rounded-xl bg-gray-100 px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-200"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Thử lại
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3 text-center text-xs text-gray-500">
+            {isRecording && 'Đang ghi âm...'}
+            {!isRecording && isScoring && 'Đang chấm điểm...'}
+            {!isRecording && !isScoring && transcript && <>Nhận diện: <strong>{transcript}</strong></>}
+            {!isRecording && !isScoring && !transcript && !isSpeechSupported && (
+              <span className="text-red-500">Trình duyệt không hỗ trợ nhận diện giọng nói. Hãy dùng Chrome.</span>
+            )}
+          </div>
+        </div>
+
+        {assessment && <PracticeResultPanel assessment={assessment} userWaveform={lastWaveform} />}
       </div>
+
+      {/* History column */}
+      <aside className="hidden w-80 shrink-0 overflow-y-auto lg:block">
+        <PracticeHistoryPanel
+          days={days}
+          onSelectSentence={(text) => {
+            const idx = targets.findIndex(t => t.text === text);
+            if (idx >= 0) setIndex(idx);
+          }}
+          onClear={() => { clearHistory(); setHistory([]); }}
+        />
+      </aside>
     </div>
   );
 }

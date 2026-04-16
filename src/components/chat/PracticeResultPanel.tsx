@@ -2,162 +2,113 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Target, Award, CheckCircle2, AlertCircle, Mic, Waves } from 'lucide-react';
-import { PronunciationAssessment, PronunciationCharacterResult } from '@/types';
+import type { DetailedPronunciationAssessment, PronunciationAssessment } from '@/types';
 import { useDetailedAnalysis } from '@/hooks/useDetailedAnalysis';
 import { ToneVisualizer } from './ToneVisualizer';
 import { SyllableBreakdownComponent } from './SyllableBreakdown';
+import { WaveformDisplay } from './WaveformDisplay';
 
 interface PracticeResultPanelProps {
-  assessment: PronunciationAssessment;
-  targetText: string;
+  assessment: PronunciationAssessment | DetailedPronunciationAssessment | null;
+  userWaveform?: number[] | null;
 }
 
-function isChineseCharacter(character: string): boolean {
-  return /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u.test(character);
+function scoreTone(score: number): { color: string; label: string } {
+  if (score >= 90) return { color: 'text-emerald-600', label: 'Xuất sắc' };
+  if (score >= 75) return { color: 'text-emerald-500', label: 'Rất tốt' };
+  if (score >= 60) return { color: 'text-amber-500', label: 'Tốt' };
+  if (score >= 40) return { color: 'text-orange-500', label: 'Cần luyện thêm' };
+  return { color: 'text-red-500', label: 'Cần cải thiện' };
 }
 
-function getStatusColor(status: PronunciationCharacterResult['status'] | 'neutral') {
-  if (status === 'correct') return 'text-emerald-500 bg-emerald-50 ring-emerald-100';
-  if (status === 'partial') return 'text-amber-500 bg-amber-50 ring-amber-100';
-  if (status === 'wrong') return 'text-rose-500 bg-rose-50 ring-rose-100';
-  return 'text-text-muted bg-gray-50 ring-gray-100';
-}
-
-function MiniStat({ label, value, icon: Icon }: { 
-  label: string; 
-  value: number; 
-  icon: React.ElementType;
-}) {
+function SubScore({ label, value }: { label: string; value: number }) {
+  const t = scoreTone(value);
   return (
-    <div className="flex flex-col items-center gap-1 rounded-2xl bg-bg-main p-4 ring-1 ring-gray-100">
-      <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white shadow-sm">
-        <Icon className="h-4 w-4 text-brand-primary" />
+    <div className="rounded-2xl bg-gray-50 p-3">
+      <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">{label}</div>
+      <div className={`mt-1 text-2xl font-bold ${t.color}`}>{Math.round(value)}</div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200">
+        <div
+          className="h-full rounded-full bg-current transition-all"
+          style={{ width: `${Math.max(2, Math.min(100, value))}%`, color: 'currentColor' }}
+        />
       </div>
-      <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest">{label}</p>
-      <p className="text-lg font-bold text-text-main">{value}</p>
     </div>
   );
 }
 
-export function PracticeResultPanel({ assessment, targetText }: PracticeResultPanelProps) {
-  const detailedAnalysis = useDetailedAnalysis(assessment as any);
-  let charIdx = 0;
+export function PracticeResultPanel({ assessment, userWaveform }: PracticeResultPanelProps) {
+  const detailed = useDetailedAnalysis(assessment);
+
+  if (!assessment) return null;
+
+  const tone = scoreTone(assessment.overallScore);
 
   return (
-    <div className="space-y-3">
-      {/* Header with score */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex h-12 w-12 items-center justify-center">
-          <svg className="h-full w-full -rotate-90">
-              <circle cx="24" cy="24" r="20" fill="transparent" stroke="#F3F4F6" strokeWidth="4"/>
-              <circle
-                cx="24"
-                cy="24"
-                r="20"
-                fill="transparent"
-                stroke="#7C3AED"
-                strokeWidth="4"
-                strokeDasharray={`${(assessment.overallScore / 100) * 125.6} 125.6`}
-                strokeLinecap="round"
-              />
-          </svg>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-sm font-bold text-text-main">{assessment.overallScore}</span>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-4 rounded-2xl bg-white p-5 ring-1 ring-gray-100"
+      aria-live="polite"
+    >
+      <div className="flex items-baseline justify-between">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-widest text-gray-500">Điểm tổng</div>
+          <div className={`text-5xl font-extrabold ${tone.color}`}>
+            {Math.round(assessment.overallScore)}
+            <span className="ml-1 text-base font-semibold text-gray-400">/100</span>
           </div>
+          <div className={`text-sm font-semibold ${tone.color}`}>{tone.label}</div>
         </div>
-        <div className="flex-1">
-          <p className="text-xs font-bold text-text-main">{assessment.summary}</p>
-          <div className="flex items-center gap-1 text-[9px] text-text-muted">
-            <Award className="h-2.5 w-2.5" />
-            <span>AI analyzed</span>
-          </div>
+        <div className="text-right text-xs text-gray-500">
+          <div>Bạn đọc: <span className="font-semibold text-gray-800">{assessment.recognizedText || '—'}</span></div>
+          <div className="mt-0.5">{assessment.recognizedPinyin || ''}</div>
         </div>
       </div>
 
-      {/* Mini stats */}
-      <div className="grid grid-cols-4 gap-1.5">
-        <div className="rounded-lg bg-gray-50 p-1.5 text-center">
-          <p className="text-[8px] text-gray-400 uppercase">Accuracy</p>
-          <p className="text-sm font-bold text-gray-700">{assessment.accuracyScore}</p>
-        </div>
-        <div className="rounded-lg bg-gray-50 p-1.5 text-center">
-          <p className="text-[8px] text-gray-400 uppercase">Tone</p>
-          <p className="text-sm font-bold text-gray-700">{assessment.toneScore}</p>
-        </div>
-        <div className="rounded-lg bg-gray-50 p-1.5 text-center">
-          <p className="text-[8px] text-gray-400 uppercase">Fluency</p>
-          <p className="text-sm font-bold text-gray-700">{assessment.fluencyScore}</p>
-        </div>
-        <div className="rounded-lg bg-gray-50 p-1.5 text-center">
-          <p className="text-[8px] text-gray-400 uppercase">Clarity</p>
-          <p className="text-sm font-bold text-gray-700">{assessment.clarityScore}</p>
-        </div>
+      {/* Sub-scores grid */}
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        <SubScore label="Độ chính xác" value={assessment.accuracyScore} />
+        <SubScore label="Lưu loát" value={assessment.fluencyScore} />
+        <SubScore label="Thanh điệu" value={assessment.toneScore} />
+        <SubScore label="Rõ ràng" value={assessment.clarityScore} />
+        <SubScore label="Nhịp điệu" value={assessment.rhythmScore} />
       </div>
 
-      {/* Detailed Analysis Section */}
-      {detailedAnalysis && detailedAnalysis.syllableAnalysis && (
-        <div className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
-          <div className="mb-2 flex items-center gap-1.5">
-            <Waves className="h-3.5 w-3.5 text-brand-primary" />
-            <p className="text-[10px] font-bold text-text-main">Phân tích chi tiết</p>
+      {/* Visualizations */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {userWaveform && userWaveform.length > 0 && (
+          <div>
+            <div className="mb-1 text-xs font-semibold text-gray-600">Dạng sóng của bạn</div>
+            <WaveformDisplay data={userWaveform} />
           </div>
-          
-          {/* Tone Visualizer */}
-          {detailedAnalysis.expectedToneContour && (
-            <div className="mb-3">
-              <ToneVisualizer expectedContour={detailedAnalysis.expectedToneContour} />
-            </div>
-          )}
+        )}
+        {detailed?.expectedToneContour && (
+          <div>
+            <div className="mb-1 text-xs font-semibold text-gray-600">Thanh điệu mục tiêu</div>
+            <ToneVisualizer expectedContour={detailed.expectedToneContour} width={320} height={90} />
+          </div>
+        )}
+      </div>
 
-          {/* Syllable Breakdown */}
-          <SyllableBreakdownComponent analysis={detailedAnalysis.syllableAnalysis} showDetails={true} />
+      {/* Syllable breakdown */}
+      {detailed?.syllableAnalysis && (
+        <div>
+          <div className="mb-2 text-xs font-semibold text-gray-600">Phân tích từng âm tiết</div>
+          <SyllableBreakdownComponent analysis={detailed.syllableAnalysis} />
         </div>
       )}
 
-      {/* Character Breakdown */}
-      <div className="rounded-xl bg-gray-50 p-3">
-         <p className="mb-2 text-[9px] font-bold text-text-muted uppercase tracking-wider">Phân tích từng ký tự</p>
-         <div className="flex flex-wrap gap-2">
-            {Array.from(targetText).map((char, i) => {
-              if (!isChineseCharacter(char)) return <span key={i} className="text-lg font-bold text-text-muted self-center">{char}</span>;
-              const result = assessment.characterResults[charIdx++];
-              return (
-                <div key={i} className="flex flex-col items-center gap-1">
-                  <div className={`flex h-9 w-9 items-center justify-center rounded-xl text-lg font-bold shadow-sm ring-1.5 ${getStatusColor(result?.status || 'neutral')}`}>
-                    {char}
-                  </div>
-                  <span className="text-[8px] font-bold text-text-muted uppercase">{result?.expectedPinyin}</span>
-                </div>
-              );
-            })}
-         </div>
-      </div>
-
       {/* Feedback */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-100">
-           <div className="mb-1.5 flex items-center gap-1.5 text-emerald-600">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <p className="text-[9px] font-bold uppercase">Ưu điểm</p>
-           </div>
-           <p className="text-[10px] font-medium text-emerald-800 leading-tight">
-             {assessment.matchedCharacters.length > 0 ? assessment.matchedCharacters.join(', ') : 'Tiếp tục luyện tập'}
-           </p>
-        </div>
-        
-        <div className="rounded-xl bg-rose-50 p-3 ring-1 ring-rose-100">
-           <div className="mb-1.5 flex items-center gap-1.5 text-rose-600">
-              <AlertCircle className="h-3.5 w-3.5" />
-              <p className="text-[9px] font-bold uppercase">Cần cải thiện</p>
-           </div>
-           <p className="text-[10px] font-medium text-rose-800 leading-tight">
-             {assessment.missingCharacters.length > 0 ? assessment.missingCharacters.join(', ') : 'Phát âm tốt!'}
-           </p>
-        </div>
-      </div>
-
-      {/* Tips */}
-    </div>
+      {assessment.feedback?.length > 0 && (
+        <ul className="space-y-1 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-100">
+          {assessment.feedback.map((tip, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <span>•</span><span>{tip}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </motion.div>
   );
 }

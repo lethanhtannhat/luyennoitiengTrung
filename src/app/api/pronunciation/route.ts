@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildPronunciationAssessment } from '@/lib/pronunciation';
-import { PronunciationAudioMetrics } from '@/types';
+import type { ComparisonResult } from '@/lib/audioAnalysis';
+import type { PronunciationAudioMetrics } from '@/types';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,6 +13,7 @@ export async function POST(request: NextRequest) {
         ? body.confidence
         : undefined;
     const audioMetrics = body?.audioMetrics as PronunciationAudioMetrics | undefined;
+    const comparison = body?.comparison as ComparisonResult | undefined;
 
     if (!targetText) {
       return NextResponse.json({ error: 'Target text is required' }, { status: 400 });
@@ -22,6 +24,7 @@ export async function POST(request: NextRequest) {
       recognizedText,
       confidence,
       audioMetrics,
+      comparison,
     });
 
     return NextResponse.json({ assessment });

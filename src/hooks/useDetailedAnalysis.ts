@@ -1,310 +1,162 @@
 'use client';
 
 import { useMemo } from 'react';
-import {
-  SyllableBreakdown,
+import type {
+  DetailedPronunciationAssessment,
+  PronunciationAssessment,
   SyllableAnalysis,
+  SyllableBreakdown,
   ToneContour,
   TonePoint,
-  DetailedPronunciationAssessment
 } from '@/types';
-
-const PINYIN_INITIALS = [
-  'b', 'p', 'm', 'f', 'd', 't', 'n', 'l', 'g', 'k', 'h',
-  'j', 'q', 'x', 'zh', 'ch', 'sh', 'r', 'z', 'c', 's', 'y', 'w'
-];
-
-const PINYIN_FINALS = [
-  'a', 'o', 'e', 'i', 'u', 'ü', 'ai', 'ei', 'ui', 'ao', 'ou', 'iu', 'ie', 'üe', 'er',
-  'an', 'en', 'in', 'un', 'ün', 'ang', 'eng', 'ing', 'ong',
-  'ia', 'ie', 'iao', 'iu', 'ian', 'iang', 'iong', 'ua', 'uo', 'uai', 'ui', 'uan', 'uang', 'üan'
-];
+import { textToPinyin } from '@/lib/pinyin';
 
 const TONE_NAMES: Record<number, SyllableBreakdown['toneName']> = {
   1: 'yinping',
   2: 'yangping',
   3: 'shang',
   4: 'yangru',
-  5: 'yinru'
+  5: 'yinru',
 };
 
-const TONE_CONTOURS: Record<number, { start: number; end: number; direction: ToneContour['direction'] }> = {
-  1: { start: 5, end: 5, direction: 'flat' },
-  2: { start: 3, end: 7, direction: 'rising' },
-  3: { start: 4, end: 2, direction: 'dipping' },
-  4: { start: 7, end: 2, direction: 'falling' },
-  5: { start: 5, end: 5, direction: 'flat' }
+// Parse pinyin with tone marks into syllables.
+export function parsePinyinToSyllables(pinyin: string, characters: string[]): SyllableBreakdown[] {
+  const tokens = pinyin.split(/\s+/).filter(Boolean);
+  const out: SyllableBreakdown[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const tone = detectTone(tok);
+    const { initial, final } = splitInitialFinal(stripToneMarks(tok));
+    out.push({
+      character: characters[i] ?? '',
+      pinyin: tok,
+      initial,
+      final,
+      tone,
+      toneName: TONE_NAMES[tone] ?? 'yinru',
+    });
+  }
+  return out;
+}
+
+function detectTone(pinyin: string): number {
+  if (/[āēīōūǖ]/i.test(pinyin)) return 1;
+  if (/[áéíóúǘ]/i.test(pinyin)) return 2;
+  if (/[ǎěǐǒǔǚ]/i.test(pinyin)) return 3;
+  if (/[àèìòùǜ]/i.test(pinyin)) return 4;
+  return 5;
+}
+
+const TONE_MAP: Record<string, string> = {
+  'ā': 'a', 'á': 'a', 'ǎ': 'a', 'à': 'a',
+  'ē': 'e', 'é': 'e', 'ě': 'e', 'è': 'e',
+  'ī': 'i', 'í': 'i', 'ǐ': 'i', 'ì': 'i',
+  'ō': 'o', 'ó': 'o', 'ǒ': 'o', 'ò': 'o',
+  'ū': 'u', 'ú': 'u', 'ǔ': 'u', 'ù': 'u',
+  'ǖ': 'v', 'ǘ': 'v', 'ǚ': 'v', 'ǜ': 'v',
+  'ü': 'v',
 };
+function stripToneMarks(s: string): string {
+  return s.split('').map(c => TONE_MAP[c] ?? c).join('').toLowerCase();
+}
+
+const INITIALS = [
+  'zh', 'ch', 'sh', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l',
+  'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's', 'y', 'w',
+];
+function splitInitialFinal(syllable: string): { initial: string; final: string } {
+  for (const init of INITIALS) {
+    if (syllable.startsWith(init)) {
+      return { initial: init, final: syllable.slice(init.length) };
+    }
+  }
+  return { initial: '', final: syllable };
+}
+
+// Build expected tone contour from syllable tones (schematic reference shape).
+function expectedContourFromTones(syllables: SyllableBreakdown[]): ToneContour | null {
+  if (syllables.length === 0) return null;
+  const perSyllableMs = 400;
+  const stepsPerSyllable = 16;
+  const points: TonePoint[] = [];
+  const baseHz = 200;
+  for (let i = 0; i < syllables.length; i++) {
+    const { tone } = syllables[i];
+    for (let k = 0; k < stepsPerSyllable; k++) {
+      const t = k / (stepsPerSyllable - 1);
+      let hz = baseHz;
+      switch (tone) {
+        case 1: hz = baseHz + 100; break; // high flat
+        case 2: hz = baseHz + 40 + t * 90; break; // rising
+        case 3: hz = baseHz + 40 - t * 40 + Math.max(0, t - 0.5) * 120; break; // dipping
+        case 4: hz = baseHz + 130 - t * 110; break; // falling
+        default: hz = baseHz + 30; break; // neutral
+      }
+      points.push({
+        timeMs: i * perSyllableMs + t * perSyllableMs,
+        frequencyHz: hz,
+        normalized: tone,
+      });
+    }
+  }
+  const first = points[0].frequencyHz;
+  const last = points[points.length - 1].frequencyHz;
+  return {
+    points,
+    startHz: first,
+    endHz: last,
+    averageHz: points.reduce((a, p) => a + p.frequencyHz, 0) / points.length,
+    direction: first < last ? 'rising' : first > last ? 'falling' : 'flat',
+  };
+}
 
 export interface DetailedAnalysisResult {
   expectedSyllables: SyllableBreakdown[];
-  syllableAnalysis: SyllableAnalysis | null;
   expectedToneContour: ToneContour | null;
-  phonemeFeedback: string[];
-  improvementTips: string[];
+  syllableAnalysis: SyllableAnalysis;
 }
 
-export function useDetailedAnalysis(assessment: DetailedPronunciationAssessment | null) {
-  const analysis = useMemo(() => {
+export function useDetailedAnalysis(
+  assessment: PronunciationAssessment | DetailedPronunciationAssessment | null
+): DetailedAnalysisResult | null {
+  return useMemo(() => {
     if (!assessment) return null;
+    const chars = Array.from(assessment.targetText.replace(/[^\u4e00-\u9fff]/g, ''));
+    const expectedSyllables = parsePinyinToSyllables(assessment.targetPinyin || textToPinyin(assessment.targetText), chars);
 
-    const targetPinyin = assessment.targetPinyin || '';
-    const expectedSyllables = parsePinyinString(targetPinyin);
+    // Derive syllable-level scores from character alignment results.
+    const correct: string[] = [];
+    const partial: string[] = [];
+    const wrong: string[] = [];
+    const charResults = assessment.characterResults;
+    for (const s of expectedSyllables) {
+      const cr = charResults.find(c => c.character === s.character);
+      if (!cr) { wrong.push(s.pinyin); continue; }
+      if (cr.status === 'correct') correct.push(s.pinyin);
+      else if (cr.status === 'partial') partial.push(s.pinyin);
+      else wrong.push(s.pinyin);
 
-    const syllableAnalysis = calculateSyllableAnalysis(
-      expectedSyllables,
-      assessment.matchedCharacters,
-      assessment.partialCharacters,
-      assessment.characterResults
-    );
+      const base = cr.status === 'correct' ? 90 : cr.status === 'partial' ? 60 : 30;
+      s.initialScore = base;
+      s.finalScore = base;
+      s.toneScore = Math.round((assessment.toneScore ?? base) * (base / 100));
+    }
 
-    const expectedToneContour = generateExpectedToneContour(
-      expectedSyllables,
-      assessment.audioMetrics?.durationMs || 2000
-    );
-
-    const { phonemeFeedback, improvementTips } = generateFeedback(
-      expectedSyllables,
-      syllableAnalysis,
-      assessment
-    );
+    const n = expectedSyllables.length || 1;
+    const syllableAnalysis: SyllableAnalysis = {
+      syllables: expectedSyllables,
+      correctSyllables: correct,
+      partialSyllables: partial,
+      wrongSyllables: wrong,
+      initialAccuracy: Math.round((correct.length / n) * 100),
+      finalAccuracy: Math.round(((correct.length + partial.length * 0.5) / n) * 100),
+      toneAccuracy: assessment.toneScore ?? 0,
+    };
 
     return {
       expectedSyllables,
+      expectedToneContour: expectedContourFromTones(expectedSyllables),
       syllableAnalysis,
-      expectedToneContour,
-      phonemeFeedback,
-      improvementTips
     };
   }, [assessment]);
-
-  return analysis;
-}
-
-function parsePinyinString(pinyinString: string): SyllableBreakdown[] {
-  if (!pinyinString) return [];
-
-  const syllables: SyllableBreakdown[] = [];
-  const parts = pinyinString.split(' ').filter(p => p.trim());
-
-  for (const part of parts) {
-    const parsed = parseSyllable(part);
-    if (parsed) {
-      syllables.push(parsed);
-    }
-  }
-
-  return syllables;
-}
-
-function parseSyllable(pinyin: string): SyllableBreakdown | null {
-  if (!pinyin) return null;
-
-  const toneMatch = pinyin.match(/^(.+?)(\d)$/);
-  let basePinyin = pinyin;
-  let tone = 5;
-
-  if (toneMatch) {
-    basePinyin = toneMatch[1];
-    tone = parseInt(toneMatch[2], 10);
-  }
-
-  let initial = '';
-  let final = basePinyin;
-
-  for (const init of PINYIN_INITIALS.sort((a, b) => b.length - a.length)) {
-    if (basePinyin.startsWith(init) && init.length > initial.length) {
-      initial = init;
-      final = basePinyin.slice(init.length);
-      break;
-    }
-  }
-
-  if (!final) {
-    final = basePinyin;
-  }
-
-  if (!PINYIN_FINALS.includes(final)) {
-    final = '';
-  }
-
-  return {
-    character: '',
-    pinyin: pinyin,
-    initial,
-    final,
-    tone,
-    toneName: TONE_NAMES[tone] || 'yinping'
-  };
-}
-
-function calculateSyllableAnalysis(
-  expected: SyllableBreakdown[],
-  matched: string[],
-  partial: string[],
-  characterResults: any[]
-): SyllableAnalysis {
-  const syllables = expected.map((exp, idx) => {
-    const charResult = characterResults?.[idx];
-    return {
-      ...exp,
-      initialScore: charResult?.status === 'correct' ? 100 : charResult?.status === 'partial' ? 50 : 0,
-      finalScore: charResult?.status === 'correct' ? 100 : charResult?.status === 'partial' ? 50 : 0,
-      toneScore: charResult?.status === 'correct' ? 100 : charResult?.status === 'partial' ? 50 : 0
-    };
-  });
-
-  const correctSyllables = matched;
-  const partialSyllables = partial;
-  const wrongSyllables = syllables
-    .filter((s, i) => !matched.includes(s.pinyin) && !partial.includes(s.pinyin))
-    .map(s => s.pinyin);
-
-  const totalSyllables = syllables.length || 1;
-  const initialCorrect = syllables.filter(s => s.initialScore === 100).length;
-  const finalCorrect = syllables.filter(s => s.finalScore === 100).length;
-  const toneCorrect = syllables.filter(s => s.toneScore === 100).length;
-
-  return {
-    syllables,
-    correctSyllables,
-    partialSyllables,
-    wrongSyllables,
-    initialAccuracy: (initialCorrect / totalSyllables) * 100,
-    finalAccuracy: (finalCorrect / totalSyllables) * 100,
-    toneAccuracy: (toneCorrect / totalSyllables) * 100
-  };
-}
-
-function generateExpectedToneContour(
-  syllables: SyllableBreakdown[],
-  durationMs: number
-): ToneContour | null {
-  if (syllables.length === 0) return null;
-
-  const points: TonePoint[] = [];
-  const timePerSyllable = durationMs / syllables.length;
-  const baseHz = 200;
-
-  let currentTime = 0;
-  for (const syllable of syllables) {
-    const contour = TONE_CONTOURS[syllable.tone] || TONE_CONTOURS[1];
-    const steps = 5;
-
-    for (let i = 0; i < steps; i++) {
-      const t = i / (steps - 1);
-      const normalized = contour.start + (contour.end - contour.start) * t;
-      const hz = baseHz + (normalized / 10) * 150;
-      points.push({
-        timeMs: currentTime + (timePerSyllable * t),
-        frequencyHz: hz,
-        normalized
-      });
-    }
-    currentTime += timePerSyllable;
-  }
-
-  const hzValues = points.map(p => p.frequencyHz);
-  const avgHz = hzValues.reduce((a, b) => a + b, 0) / hzValues.length;
-
-  const firstHz = hzValues[0];
-  const lastHz = hzValues[hzValues.length - 1];
-  let direction: ToneContour['direction'] = 'flat';
-  if (lastHz > firstHz + 20) direction = 'rising';
-  else if (lastHz < firstHz - 20) direction = 'falling';
-  else if (syllables.some(s => s.tone === 3)) direction = 'dipping';
-
-  return {
-    points,
-    startHz: firstHz,
-    endHz: lastHz,
-    averageHz: avgHz,
-    direction
-  };
-}
-
-function generateFeedback(
-  expected: SyllableBreakdown[],
-  analysis: SyllableAnalysis,
-  assessment: any
-): { phonemeFeedback: string[]; improvementTips: string[] } {
-  const feedback: string[] = [];
-  const tips: string[] = [];
-
-  if (analysis.initialAccuracy < 100) {
-    const weakInitials = expected
-      .filter((s, i) => analysis.syllables[i]?.initialScore !== 100)
-      .map(s => s.initial);
-
-    if (weakInitials.length > 0) {
-      feedback.push(`Âm đầu cần cải thiện: ${[...new Set(weakInitials)].join(', ')}`);
-      tips.push('Luyện âm đầu riêng biệt trước khi ghép với âm cuối');
-    }
-  }
-
-  if (analysis.finalAccuracy < 100) {
-    const weakFinals = expected
-      .filter((s, i) => analysis.syllables[i]?.finalScore !== 100)
-      .map(s => s.final);
-
-    if (weakFinals.length > 0) {
-      feedback.push(`Âm cuối cần cải thiện: ${[...new Set(weakFinals)].join(', ')}`);
-      tips.push('Chú ý cách phát âm âm cuối - có thể cần mở rộng hoặc thu hẹp miệng');
-    }
-  }
-
-  if (analysis.toneAccuracy < 100) {
-    const wrongTones = expected
-      .filter((s, i) => analysis.syllables[i]?.toneScore !== 100)
-      .map(s => `${s.pinyin} (thanh ${s.tone})`);
-
-    if (wrongTones.length > 0) {
-      feedback.push(`Thanh điệu cần cải thiện: ${wrongTones.join(', ')}`);
-      tips.push('Luyện thanh điệu với âm thanh cao/thấp rõ ràng');
-    }
-  }
-
-  if (assessment.fluencyScore && assessment.fluencyScore < 70) {
-    tips.push('Cố gắng nói liên tục, hạn chế dừng giữa câu');
-  }
-
-  if (assessment.clarityScore && assessment.clarityScore < 70) {
-    tips.push('Phát âm rõ ràng hơn, đặc biệt là các phụ âm');
-  }
-
-  if (feedback.length === 0) {
-    feedback.push('Phát âm rất tốt! Tiếp tục duy trì nhé!');
-  }
-
-  if (tips.length === 0) {
-    tips.push('Luyện tập đều đặn để duy trì và cải thiện thêm');
-  }
-
-  return { phonemeFeedback: feedback, improvementTips: tips };
-}
-
-export function parsePinyinToSyllables(pinyin: string): SyllableBreakdown[] {
-  return parsePinyinString(pinyin);
-}
-
-export function getToneName(tone: number): string {
-  const names: Record<number, string> = {
-    1: 'Bình (Tầng)',
-    2: 'Thượng (Shǎng)',
-    3: 'Vãng (Qù)',
-    4: 'Rù (Rù)',
-    5: 'Nhẹ (Qīng)'
-  };
-  return names[tone] || 'Nhẹ';
-}
-
-export function getToneDescription(tone: number): string {
-  const descriptions: Record<number, string> = {
-    1: 'Âm cao, ổn định',
-    2: 'Âm từ thấp lên cao',
-    3: 'Âm từ cao xuống thấp rồi lên',
-    4: 'Âm từ cao xuống thấp nhanh',
-    5: 'Âm nhẹ, ngắn'
-  };
-  return descriptions[tone] || '';
 }
