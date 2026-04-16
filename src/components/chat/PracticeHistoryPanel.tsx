@@ -56,7 +56,7 @@ export function PracticeHistoryPanel({ days, onSelectSentence, onClear }: Practi
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-bold text-gray-800">Lịch sử luyện tập</h3>
         {onClear && (
@@ -70,8 +70,8 @@ export function PracticeHistoryPanel({ days, onSelectSentence, onClear }: Practi
         )}
       </div>
       {days.map(day => (
-        <div key={day.dateIso} className="rounded-2xl ring-1 ring-gray-100">
-          <div className="flex items-center justify-between px-3 py-2 border-b border-gray-50">
+        <div key={day.dateIso} className="rounded-xl ring-1 ring-gray-100">
+          <div className="flex items-center justify-between px-2 py-1.5 border-b border-gray-50">
             <span className="text-xs font-bold text-gray-700">{formatDate(day.dateIso)}</span>
             <span className={`text-xs font-bold ${scoreClass(day.averageScore)}`}>
               TB {day.averageScore}

@@ -16,6 +16,7 @@ export interface LessonFocus {
 
 export interface Lesson {
   id: string;
+  level: number;
   title: string;
   description: string;
   topics: string[];
@@ -25,6 +26,21 @@ export interface Lesson {
   difficulty: number;
   prerequisiteIds: string[];
   estimatedTime: number;
+}
+
+export interface LevelDefinition {
+  level: number;
+  name: string;
+  hsk: string;
+  description: string;
+  targetScore: number;
+  prerequisiteLevel: number | null;
+}
+
+export interface CategoryDefinition {
+  id: string;
+  name: string;
+  icon: string;
 }
 
 export interface LessonCategory {
@@ -51,6 +67,8 @@ export interface LessonMastery {
 export interface UseLessonsReturn {
   lessons: Lesson[];
   metadata: LessonsMetadata;
+  levels: LevelDefinition[];
+  categoryDefinitions: CategoryDefinition[];
   currentLesson: Lesson | null;
   lessonMastery: Record<string, LessonMastery>;
   categories: LessonCategory[];
@@ -59,6 +77,7 @@ export interface UseLessonsReturn {
   selectLesson: (lessonId: string) => void;
   updateMastery: (lessonId: string, score: number, completedExamples: number) => void;
   getLessonsByCategory: (categoryId: string) => Lesson[];
+  getLessonsByLevel: (level: number) => Lesson[];
   getLessonStatus: (lessonId: string) => 'not-started' | 'in-progress' | 'mastered';
   resetProgress: () => void;
 }
@@ -140,6 +159,8 @@ export function useLessons(initialLessonId?: string): UseLessonsReturn {
   const lessons = useMemo(() => lessonsData.lessons as Lesson[], []);
   const metadata = useMemo(() => lessonsData.metadata as LessonsMetadata, []);
   const categories = useMemo(() => metadata.categories, [metadata]);
+  const levels = useMemo(() => (lessonsData as Record<string, unknown>).levels as LevelDefinition[] ?? [], []);
+  const categoryDefinitions = useMemo(() => (lessonsData as Record<string, unknown>).categoryDefinitions as CategoryDefinition[] ?? [], []);
 
   useEffect(() => {
     const loadedMastery = loadMastery();
@@ -215,6 +236,10 @@ export function useLessons(initialLessonId?: string): UseLessonsReturn {
     return lessons.filter(l => category.lessonIds.includes(l.id));
   }, [categories, lessons]);
 
+  const getLessonsByLevel = useCallback((level: number): Lesson[] => {
+    return lessons.filter(l => l.level === level);
+  }, [lessons]);
+
   const getLessonStatus = useCallback((lessonId: string): 'not-started' | 'in-progress' | 'mastered' => {
     const mastery = lessonMastery[lessonId];
     if (!mastery || mastery.masteryScore === 0) return 'not-started';
@@ -230,6 +255,8 @@ export function useLessons(initialLessonId?: string): UseLessonsReturn {
   return {
     lessons,
     metadata,
+    levels,
+    categoryDefinitions,
     currentLesson,
     lessonMastery,
     categories,
@@ -238,6 +265,7 @@ export function useLessons(initialLessonId?: string): UseLessonsReturn {
     selectLesson,
     updateMastery,
     getLessonsByCategory,
+    getLessonsByLevel,
     getLessonStatus,
     resetProgress
   };

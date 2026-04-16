@@ -121,7 +121,7 @@ export default function Dashboard() {
         </header>
 
         {/* Content Body */}
-        <div className={`flex-1 px-10 py-8 ${activeNav === 'dashboard' ? 'overflow-y-auto scroll-smooth' : 'overflow-hidden'}`}>
+        <div className={`flex-1 ${activeNav === 'dashboard' ? 'px-10 py-8 overflow-y-auto scroll-smooth' : 'px-4 py-3 overflow-hidden'}`}>
           <AnimatePresence mode="wait">
             {activeNav === 'dashboard' ? (
               <motion.div
@@ -243,7 +243,7 @@ export default function Dashboard() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="h-full rounded-[2.5rem] bg-white p-4 shadow-xl shadow-black/[0.02] ring-1 ring-gray-100"
+                className="h-full rounded-[2.5rem] bg-white p-3 shadow-xl shadow-black/[0.02] ring-1 ring-gray-100"
               >
                 {selectedLessonId ? (
                   <div className="h-full flex flex-col">

@@ -87,7 +87,7 @@ export function ToneVisualizer({
   }
 
   return (
-    <div className="relative">
+    <div className="relative overflow-hidden">
       <svg width={width} height={height} className="overflow-visible">
         {/* Grid lines */}
         {[0.25, 0.5, 0.75].map((ratio, i) => (

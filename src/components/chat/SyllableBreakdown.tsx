@@ -26,14 +26,14 @@ export function SyllableBreakdownComponent({ analysis, showDetails = true }: Syl
   if (!analysis.syllables || analysis.syllables.length === 0) return null;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
         {analysis.syllables.map((s, i) => (
           <SyllableCard key={i} syllable={s} bgClass={statusBgClass(s.pinyin, analysis)} />
         ))}
       </div>
       {showDetails && (
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-gray-50 p-3 text-center">
+        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-gray-50 p-1.5 text-center">
           <Stat label="Âm đầu" value={analysis.initialAccuracy} />
           <Stat label="Âm cuối" value={analysis.finalAccuracy} />
           <Stat label="Thanh điệu" value={analysis.toneAccuracy} />
@@ -47,15 +47,15 @@ function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div>
       <div className="text-[10px] font-medium uppercase text-gray-500">{label}</div>
-      <div className="text-lg font-bold text-gray-800">{Math.round(value)}%</div>
+      <div className="text-base font-bold text-gray-800">{Math.round(value)}%</div>
     </div>
   );
 }
 
 function SyllableCard({ syllable, bgClass }: { syllable: SyllableBreakdown; bgClass: string }) {
   return (
-    <div className={`flex flex-col items-center rounded-xl px-3 py-2 ring-1 ${bgClass}`}>
-      <span className="text-xl font-bold text-gray-900">{syllable.character}</span>
+    <div className={`flex flex-col items-center rounded-xl px-2.5 py-1.5 ring-1 ${bgClass}`}>
+      <span className="text-lg font-bold text-gray-900">{syllable.character}</span>
       <span className="text-[11px] font-semibold" style={{ color: TONE_COLOR[syllable.tone] }}>
         {syllable.pinyin}
       </span>
