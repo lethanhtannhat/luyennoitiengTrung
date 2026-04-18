@@ -11,7 +11,7 @@ interface TopicSelectorProps {
 export function TopicSelector({ currentTopic, onChange }: TopicSelectorProps) {
   return (
     <div className="space-y-3">
-      <label className="text-sm font-medium text-gray-300">Chủ đề hội thoại</label>
+      <label className="text-sm font-medium text-gray-700">Chủ đề hội thoại</label>
       <div className="grid grid-cols-2 gap-2">
         {TOPICS.map((topic) => (
           <motion.button
@@ -22,7 +22,7 @@ export function TopicSelector({ currentTopic, onChange }: TopicSelectorProps) {
             className={`flex items-center gap-2 p-3 rounded-xl text-left transition-all ${
               currentTopic === topic.value
                 ? 'bg-gradient-to-r from-red-500 to-red-600 text-white shadow-lg shadow-red-500/25'
-                : 'bg-gray-800 text-gray-400 hover:bg-gray-700 border border-gray-700'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200 border border-gray-200'
             }`}
           >
             <span className="text-xl">{topic.icon}</span>

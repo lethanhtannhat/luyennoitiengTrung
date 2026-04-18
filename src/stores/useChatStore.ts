@@ -12,6 +12,7 @@ interface ChatState {
   
   // UI State
   isTyping: boolean;
+  isSending: boolean;
   viewMode: 'chat' | 'practice';
 
   // Actions
@@ -41,6 +42,7 @@ export const useChatStore = create<ChatState>()(
         showTranslation: true,
       },
       isTyping: false,
+      isSending: false,
       viewMode: 'chat',
 
       setSessions: (sessions) => set({ sessions }),
@@ -95,12 +97,24 @@ export const useChatStore = create<ChatState>()(
         const text = content.trim();
         if (!text) return;
 
+        // Prevent race condition - block if already sending
+        const { isSending, isTyping } = get();
+        if (isSending || isTyping) {
+          console.warn('Message already being sent, ignoring duplicate request');
+          return;
+        }
+
+        set({ isSending: true });
+
         let session = get().getCurrentSession();
         if (!session) {
           get().createNewSession();
           session = get().getCurrentSession();
         }
-        if (!session) return;
+        if (!session) {
+          set({ isSending: false });
+          return;
+        }
 
         const { settings } = get();
         const userMessageId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -140,22 +154,24 @@ export const useChatStore = create<ChatState>()(
           };
 
           // Analysis (Background)
-          aiService.analyzeMessage(text, session.messages, settings.hskLevel).then((analysis) => {
-            if (analysis) {
-              set((state) => ({
-                sessions: state.sessions.map((s) =>
-                  s.id === session!.id
-                    ? {
-                        ...s,
-                        messages: s.messages.map((m) =>
-                          m.id === userMessageId ? { ...m, analysis } : m
-                        ),
-                      }
-                    : s
-                ),
-              }));
-            }
-          });
+          aiService.analyzeMessage(text, session.messages, settings.hskLevel)
+            .then((analysis) => {
+              if (analysis) {
+                set((state) => ({
+                  sessions: state.sessions.map((s) =>
+                    s.id === session!.id
+                      ? {
+                          ...s,
+                          messages: s.messages.map((m) =>
+                            m.id === userMessageId ? { ...m, analysis } : m
+                          ),
+                        }
+                      : s
+                  ),
+                }));
+              }
+            })
+            .catch((err) => console.error('Analysis error:', err));
 
           // Final update with Assistant reply
           set((state) => ({
@@ -177,7 +193,7 @@ export const useChatStore = create<ChatState>()(
           speak(chineseReply);
         } catch (error) {
           console.error('Send message error:', error);
-          set({ isTyping: false });
+          set({ isTyping: false, isSending: false });
         }
       },
     }),

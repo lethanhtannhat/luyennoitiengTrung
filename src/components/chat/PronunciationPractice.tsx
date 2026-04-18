@@ -4,12 +4,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion';
 import { Mic, Square, Volume2, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { useLessons } from '@/hooks/useLessons';
+import { useProgressStore } from '@/stores/useProgressStore';
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import {
   appendHistory,
-  clearHistory,
-  groupByDay,
   loadHistory,
 } from '@/lib/pronunciationHistory';
 import {
@@ -25,7 +24,6 @@ import type {
 } from '@/types';
 import { WaveformDisplay } from './WaveformDisplay';
 import { PracticeResultPanel } from './PracticeResultPanel';
-import { PracticeHistoryPanel } from './PracticeHistoryPanel';
 
 interface Target {
   id: string;
@@ -38,10 +36,16 @@ interface PronunciationPracticeProps {
   lessonId?: string;
   targets?: Target[];
   onSpeak?: (text: string) => void;
+  onSessionComplete?: () => void;
+  onItemComplete?: (targetId: string, score: number) => void;
 }
 
-export function PronunciationPractice({ lessonId, targets: providedTargets, onSpeak }: PronunciationPracticeProps) {
+export function PronunciationPractice({ lessonId, targets: providedTargets, onSpeak, onSessionComplete, onItemComplete }: PronunciationPracticeProps) {
   const { lessons } = useLessons();
+  const startPracticeSession = useProgressStore(s => s.startPracticeSession);
+  const recordScore = useProgressStore(s => s.recordScore);
+  const [history, setHistory] = useState<PronunciationHistoryEntry[]>([]);
+  const scoredIdsRef = useRef<Set<string>>(new Set());
 
   const targets = useMemo<Target[]>(() => {
     if (providedTargets && providedTargets.length) return providedTargets;
@@ -81,20 +85,28 @@ export function PronunciationPractice({ lessonId, targets: providedTargets, onSp
     startRecording,
     stopRecording,
     reset: resetRecorder,
-  } = useAudioRecorder();
+  } = useAudioRecorder({
+    onSilence: () => handleStopRef.current(),
+    silenceThreshold: 1500,
+    maxDurationMs: 8000,
+  });
 
   const [assessment, setAssessment] = useState<PronunciationAssessment | null>(null);
   const [isScoring, setIsScoring] = useState(false);
-  const [history, setHistory] = useState<PronunciationHistoryEntry[]>([]);
-
-  // Cache reference audio features per target text
   const refCacheRef = useRef<Map<string, AudioFeatures>>(new Map());
+  const handleStopRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     setHistory(loadHistory());
   }, []);
 
-  // Reset result when switching target
+  useEffect(() => {
+    if (lessonId && targets.length > 0) {
+      scoredIdsRef.current = new Set();
+      startPracticeSession(lessonId, targets.length);
+    }
+  }, [lessonId, targets.length, startPracticeSession]);
+
   useEffect(() => {
     setAssessment(null);
     resetTranscript();
@@ -127,7 +139,6 @@ export function PronunciationPractice({ lessonId, targets: providedTargets, onSp
     setAssessment(null);
     resetTranscript();
     resetRecorder();
-    // Kick off reference fetch in background (non-blocking)
     ensureReferenceFeatures(target.text);
     await startRecording();
     if (isSpeechSupported) startListening();
@@ -160,20 +171,24 @@ export function PronunciationPractice({ lessonId, targets: providedTargets, onSp
           sourceTranslation: target.translation,
         });
         setHistory(prev => [...prev, entry]);
+        const score = typeof data.assessment?.overallScore === 'number' ? data.assessment.overallScore : 0;
+        recordScore(score);
+        onItemComplete?.(target.id, score);
       }
     } catch (e) {
       console.error('Scoring failed', e);
     } finally {
       setIsScoring(false);
     }
-  }, [target, isListening, stopListening, stopRecording, transcript, confidence, ensureReferenceFeatures]);
+  }, [target, isListening, stopListening, stopRecording, transcript, confidence, ensureReferenceFeatures, recordScore, onItemComplete]);
+
+  useEffect(() => {
+    handleStopRef.current = handleStop;
+  }, [handleStop]);
 
   const canRecord = isRecorderSupported && !!target;
-
   const handlePrev = () => setIndex(i => Math.max(0, i - 1));
   const handleNext = () => setIndex(i => Math.min(targets.length - 1, i + 1));
-
-  const days = useMemo(() => groupByDay(history), [history]);
 
   if (targets.length === 0) {
     return (
@@ -183,11 +198,9 @@ export function PronunciationPractice({ lessonId, targets: providedTargets, onSp
     );
   }
 
-return (
+  return (
     <div className="flex h-full gap-2 overflow-hidden">
-      {/* Main column */}
       <div className="flex-1 min-w-0 flex flex-col gap-1.5 overflow-hidden">
-        {/* Target card */}
         <div className="shrink-0 rounded-xl bg-white p-2 ring-1 ring-gray-100">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
@@ -230,7 +243,6 @@ return (
           )}
         </div>
 
-        {/* Recorder */}
         <div className="shrink-0 rounded-xl bg-white p-2 ring-1 ring-gray-100">
           <WaveformDisplay
             data={isRecording ? waveformLive : (lastWaveform ?? waveformLive)}
@@ -281,22 +293,21 @@ return (
               <span className="text-red-500">Trình duyệt không hỗ trợ nhận diện giọng nói. Hãy dùng Chrome.</span>
             )}
           </div>
-        </div>
 
-        {/* History - fills remaining space */}
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-xl ring-1 ring-gray-100">
-          <PracticeHistoryPanel
-            days={days}
-            onSelectSentence={(text) => {
-              const idx = targets.findIndex(t => t.text === text);
-              if (idx >= 0) setIndex(idx);
-            }}
-            onClear={() => { clearHistory(); setHistory([]); }}
-          />
+          {assessment && (
+            <div className="mt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => onSessionComplete?.()}
+                className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-emerald-600"
+              >
+                Hoàn thành bài học
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Results column */}
       <aside className="flex-1 min-w-0 overflow-y-auto">
         {assessment ? (
           <PracticeResultPanel assessment={assessment} />

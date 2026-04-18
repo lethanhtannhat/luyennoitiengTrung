@@ -42,14 +42,14 @@ export function SettingsOverlay({
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 320, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="fixed bottom-0 right-0 top-0 z-50 h-[70vh] w-full overflow-y-auto rounded-t-2xl border-l border-gray-800 bg-gray-900/95 p-6 backdrop-blur-sm md:relative md:h-auto md:w-80 md:rounded-none md:bg-gray-900/80"
+            className="fixed bottom-0 right-0 top-0 z-50 h-[70vh] w-full overflow-y-auto rounded-t-2xl border-l border-gray-200 bg-white/95 p-6 backdrop-blur-sm md:relative md:h-auto md:w-80 md:rounded-none md:bg-white/80"
           >
             <div className="space-y-8">
               <div className="flex items-center justify-between md:hidden">
-                <h2 className="text-lg font-semibold text-white">Cài đặt</h2>
+                <h2 className="text-lg font-semibold text-gray-800">Cài đặt</h2>
                 <button
                   onClick={() => setShowSettings(false)}
-                  className="text-gray-400 hover:text-white"
+                  className="text-gray-500 hover:text-gray-700"
                   type="button"
                 >
                   ✕

@@ -21,7 +21,7 @@ export function ChatHistory({
 }: ChatHistoryProps) {
   return (
     <div className="flex flex-col h-full">
-      <div className="p-4 border-b border-gray-700">
+      <div className="p-4 border-b border-gray-200">
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
@@ -35,7 +35,7 @@ export function ChatHistory({
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {sessions.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
+          <div className="text-center py-8 text-gray-400">
             <MessageSquare className="w-12 h-12 mx-auto mb-2 opacity-50" />
             <p className="text-sm">Chưa có cuộc trò chuyện nào</p>
           </div>
@@ -50,7 +50,7 @@ export function ChatHistory({
                 className={`group flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all ${
                   currentSessionId === session.id
                     ? 'bg-red-500/20 border border-red-500/30'
-                    : 'hover:bg-gray-800'
+                    : 'hover:bg-gray-100'
                 }`}
                 onClick={() => onSelectSession(session.id)}
               >

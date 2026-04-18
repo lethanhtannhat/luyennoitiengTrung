@@ -39,6 +39,11 @@ export interface UseSpeechRecognitionOptions {
   continuous?: boolean;
 }
 
+export interface SpeechResult {
+  transcript: string;
+  confidence: number;
+}
+
 export interface UseSpeechRecognitionResult {
   isListening: boolean;
   isSupported: boolean;
@@ -46,7 +51,8 @@ export interface UseSpeechRecognitionResult {
   confidence: number;
   error: string | null;
   startListening: () => void;
-  stopListening: () => void;
+  /** Stops recognition and returns a Promise that resolves with the final transcript + confidence. */
+  stopListening: () => Promise<SpeechResult>;
   resetTranscript: () => void;
 }
 
@@ -60,6 +66,8 @@ export function useSpeechRecognition(
   const [confidence, setConfidence] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const settleRef = useRef<((r: SpeechResult) => void) | null>(null);
+  const latestRef = useRef<SpeechResult>({ transcript: '', confidence: 0 });
   const isSupported = getCtor() !== null;
 
   useEffect(() => {
@@ -78,6 +86,7 @@ export function useSpeechRecognition(
     setError(null);
     setTranscript('');
     setConfidence(0);
+    latestRef.current = { transcript: '', confidence: 0 };
 
     const rec = new Ctor();
     rec.lang = lang;
@@ -99,8 +108,13 @@ export function useSpeechRecognition(
           interim += alt.transcript;
         }
       }
-      setTranscript((finalText || interim).trim());
-      if (bestConf > 0) setConfidence(bestConf);
+      const text = (finalText || interim).trim();
+      setTranscript(text);
+      latestRef.current.transcript = text;
+      if (bestConf > 0) {
+        setConfidence(bestConf);
+        latestRef.current.confidence = bestConf;
+      }
     };
     rec.onerror = (e) => {
       const map: Record<string, string> = {
@@ -112,7 +126,12 @@ export function useSpeechRecognition(
       setError(map[e.error] ?? `Lỗi: ${e.error}`);
       setIsListening(false);
     };
-    rec.onend = () => setIsListening(false);
+    rec.onend = () => {
+      setIsListening(false);
+      // Resolve pending stopListening promise with the final values
+      settleRef.current?.(latestRef.current);
+      settleRef.current = null;
+    };
 
     try {
       rec.start();
@@ -124,9 +143,23 @@ export function useSpeechRecognition(
     }
   }, [lang, continuous]);
 
-  const stopListening = useCallback(() => {
-    try { recRef.current?.stop(); } catch { /* noop */ }
-    setIsListening(false);
+  const stopListening = useCallback((): Promise<SpeechResult> => {
+    return new Promise<SpeechResult>(resolve => {
+      const rec = recRef.current;
+      if (!rec) {
+        resolve(latestRef.current);
+        return;
+      }
+      settleRef.current = resolve;
+      try { rec.stop(); } catch { /* noop */ }
+      // Safety timeout: if onend never fires, resolve with whatever we have
+      setTimeout(() => {
+        if (settleRef.current) {
+          settleRef.current(latestRef.current);
+          settleRef.current = null;
+        }
+      }, 1500);
+    });
   }, []);
 
   const resetTranscript = useCallback(() => {

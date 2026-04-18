@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { ToastContainer } from "@/components/ui/Toast";
+import { ClientProviders } from "@/components/providers/ClientProviders";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -17,9 +18,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" suppressHydrationWarning>
-      <body className={`${inter.className} bg-gray-950 text-white antialiased`}>
-        {children}
-        <ToastContainer />
+      <body className={`${inter.className} bg-white text-gray-900 antialiased`}>
+        <ClientProviders>
+          {children}
+          <ToastContainer />
+        </ClientProviders>
       </body>
     </html>
   );

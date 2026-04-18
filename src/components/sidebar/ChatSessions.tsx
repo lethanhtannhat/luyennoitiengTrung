@@ -34,7 +34,7 @@ export function SessionCard({ session, isActive, onSelect, onDelete, index }: Se
             e.stopPropagation();
             onDelete(session.id);
           }}
-          className="opacity-0 transition-opacity group-hover:opacity-100 text-gray-300 hover:text-red-500"
+          className="opacity-0 transition-opacity group-hover:opacity-100 text-gray-400 hover:text-red-500"
           title="Xóa hội thoại"
         >
           <Trash2 className="h-4 w-4" />

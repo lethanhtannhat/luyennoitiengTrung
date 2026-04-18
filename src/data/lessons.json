@@ -1,4 +1,35 @@
 {
+  "metadata": {
+    "version": "2.0",
+    "name": "Chinese Lessons Dataset",
+    "description": "Bài học tiếng Trung cho luyện phát âm và giao tiếp",
+    "updatedAt": "2026-04-18",
+    "source": "Original + Hugging Face (streaming)",
+    "totalLessons": 200,
+    "totalExamples": 2000,
+    "levels": [
+      {"level": 1, "name": "Sơ cấp 1", "hsk": 1, "description": "150 từ cơ bản"},
+      {"level": 2, "name": "Sơ cấp 2", "hsk": 2, "description": "300 từ giao tiếp"},
+      {"level": 3, "name": "Trung cấp 1", "hsk": 3, "description": "600 từ công việc"},
+      {"level": 4, "name": "Trung cấp 2", "hsk": 4, "description": "1200 từ trừu tượng"},
+      {"level": 5, "name": "Cao cấp 1", "hsk": 5, "description": "2500 từ giao tiếp nâng cao"},
+      {"level": 6, "name": "Cao cấp 2", "hsk": 6, "description": "5000+ từ"}
+    ],
+    "categories": [
+      {"id": "greeting", "name": "Chào hỏi", "icon": "Wave"},
+      {"id": "daily", "name": "Giao tiếp hàng ngày", "icon": "MessageSquare"},
+      {"id": "family", "name": "Gia đình", "icon": "Users"},
+      {"id": "food", "name": "Ăn uống", "icon": "Coffee"},
+      {"id": "shopping", "name": "Mua sắm", "icon": "ShoppingBag"},
+      {"id": "travel", "name": "Du lịch", "icon": "MapPin"},
+      {"id": "work", "name": "Công việc", "icon": "Briefcase"},
+      {"id": "health", "name": "Sức khỏe", "icon": "Heart"},
+      {"id": "education", "name": "Học tập", "icon": "GraduationCap"},
+      {"id": "culture", "name": "Văn hóa", "icon": "Book"},
+      {"id": "emotion", "name": "Cảm xúc", "icon": "Heart"},
+      {"id": "news", "name": "Tin tức", "icon": "Newspaper"}
+    ]
+  },
   "lessons": [
     {
       "id": "hsk1-greeting-01",

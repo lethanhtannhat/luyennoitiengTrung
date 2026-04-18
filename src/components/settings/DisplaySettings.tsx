@@ -19,12 +19,12 @@ function Toggle({ label, description, checked, onToggle }: ToggleProps) {
   return (
     <button
       onClick={onToggle}
-      className="flex w-full items-center justify-between rounded-xl border border-gray-700 bg-gray-800 p-3 text-left transition-all hover:border-gray-600"
+      className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white p-3 text-left transition-all hover:border-gray-300"
       type="button"
     >
       <div>
-        <p className="text-sm font-medium text-gray-200">{label}</p>
-        <p className="text-xs text-gray-500">{description}</p>
+        <p className="text-sm font-medium text-gray-700">{label}</p>
+        <p className="text-xs text-gray-400">{description}</p>
       </div>
       <motion.div
         className={`relative h-6 w-12 rounded-full transition-colors ${
@@ -45,7 +45,7 @@ function Toggle({ label, description, checked, onToggle }: ToggleProps) {
 export function DisplaySettingsPanel({ settings, onChange }: DisplaySettingsProps) {
   return (
     <div className="space-y-3">
-      <label className="text-sm font-medium text-gray-300">Hien thi</label>
+      <label className="text-sm font-medium text-gray-700">Hiển thị</label>
       <div className="space-y-2">
         <Toggle
           label="Pinyin (Pin yin)"

@@ -20,7 +20,7 @@ const LEVEL_DESCRIPTIONS: Record<HSKLevel, string> = {
 export function HSKLevelSelector({ currentLevel, onChange }: HSKLevelSelectorProps) {
   return (
     <div className="space-y-3">
-      <label className="text-sm font-medium text-gray-300">Cấp độ HSK</label>
+      <label className="text-sm font-medium text-gray-700">Cấp độ HSK</label>
       <div className="grid grid-cols-3 gap-2">
         {([1, 2, 3, 4, 5, 6] as HSKLevel[]).map((level) => (
           <motion.button
@@ -31,7 +31,7 @@ export function HSKLevelSelector({ currentLevel, onChange }: HSKLevelSelectorPro
             className={`relative p-3 rounded-xl text-center transition-all ${
               currentLevel === level
                 ? 'bg-gradient-to-r from-red-500 to-red-600 text-white shadow-lg shadow-red-500/25'
-                : 'bg-gray-800 text-gray-400 hover:bg-gray-700 border border-gray-700'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200 border border-gray-200'
             }`}
           >
             <span className="text-lg font-bold">HSK {level}</span>

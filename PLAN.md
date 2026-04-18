@@ -1,278 +1,253 @@
-# Kế hoạch cải thiện hệ thống luyện phát âm tiếng Trung
+# Refactor Practice Section - Plan
 
-## 1. Context & Problem Statement
+## Mục tiêu
 
-**Project:** chinese-chat - Web app luyện phát âm và giao tiếp tiếng Trung
-**Current state:** Người dùng có thể luyện hội thoại tự do với AI, nhưng THIẾU:
-- Bài học có cấu trúc từ cơ bản đến nâng cao
-- Hệ thống đánh giá phát âm dựa trên chuẩn pinyin (4 thanh điệu, tone sandhi, initials, finals)
-- Đề xuất bài học thích nghi theo điểm yếu của người dùng
-- Giao diện hiển thị tiến độ và thành tích
+Refactor màn Practice Hub để hỗ trợ 3 data sources:
+- Lessons (200 bài từ lessons.json)
+- Sentences (22k câu từ sentences.json)  
+- Vocabulary (5k từ từ vocabulary.json)
 
-**User requirements:**
-- Tập trung cải thiện trải nghiệm người dùng (UX)
-- Ưu tiên: hướng dẫn luyện tập có cấu trúc
-- Đánh giá phát âm dựa trên: 4 thanh điệu chính (平上去入), quy tắc thay đổi thanh điệu (tone sandhi), phụ âm và finals chính xác, nhịp độ và ngắt cú
+Với tính năng đánh dấu đã học (mastery tracking) giống Duolingo.
 
 ---
 
-## 2. Proposed Solution
+## Hiện trạng
 
-### 2.1 Cấu trúc bài học (Lesson Structure)
+### Data Files
+| File | Nội dung | Số lượng | Audio |
+|------|----------|---------|-------|
+| lessons.json | 200 bài học | ~2000 examples | TTS API |
+| sentences.json | 22,239 câu | HSK 1-4 | TTS API |
+| vocabulary.json | 5,000 từ | HSK 1-6 | ✅ có sẵn |
 
-Mỗi bài học (`Lesson`) bao gồm:
+### Components cần refactor
+- `PracticeHub.tsx` - hiển thị danh sách
+- `PronunciationPractice.tsx` - màn practice chính
 
-| Trường | Mô tả |
-|--------|-------|
-| `id` | Mã duy nhất (ví dụ: `lesson-01`) |
-| `title` | Tên ngắn gọn |
-| `description` | Mô tả mục tiêu bài |
-| `topics` | Chủ đề giao tiếp (tùy chọn) |
-| `focus` | Nhóm âm trọng điểm `{initials: [], finals: []}` |
-| `toneRules` | Quy tắc thanh điệu trong bài |
-| `examples` | Mảng các từ/câu luyện tập |
-| `difficulty` | Mức độ (1-5) |
-| `prerequisiteIds` | Bài học trước đó |
-| `estimatedTime` | Thời gian ước tính (phút) |
-
-### 2.2 Tổ chức bài học theo nhiều chiều
-
-1. **Theo âm vị (Initials):** b, p, m, f | d, t, n, l | g, k, h | j, q, x | zh, ch, sh, r | z, c, s
-2. **Theo cuối âm (Finals):** a-series, o-series, e-series, i-series, u-series, ü-series, nasal finals
-3. **Theo chủ đề giao tiếp:** chào hỏi, giới thiệu, ăn uống, mua sắm, du lịch...
-4. **Theo độ khó tăng dần:** âm đơn → âm kép → cụm từ → câu ngắn
-
-### 2.3 Luồng học tập thích nghi (Adaptive Learning)
-
-1. **Khởi tạo:** Người dùng bắt đầu với bài học difficulty=1
-2. **Đánh giá sau mỗi lần luyện:** accuracyScore, toneScore, fluencyScore, rhythmScore
-3. **Cập nhật mastery:** Mỗi âm vị/final/tone có mức thành thạo (0-100)
-4. **Gợi ý bài học tiếp theo:** Thuật toán chọn bài chưa đạt ngưỡng mastery (<80)
-5. **Thăng cấp độ khó:** Khi đạt >85 trên tất cả bài trong nhóm
-
-### 2.4 Tích hợp với hệ thống hiện tại
-
-- `PronunciationPractice.tsx` nhận `lessonId` prop
-- Khi có `lessonId`, dùng `examples` từ bài học thay cho danh sách cố định
-- UI hiển thị: tiêu đề bài học, thanh tiến độ, nút "Bài học tiếp theo"
-- Lưu mastery vào localStorage
-
-### 2.5 Cải thiện UX
-
-- **Điều hướng:** Danh sách bài học dạng cây (âm vị → final → chủ đề)
-- **Tiến độ:** Mỗi nút hiện trạng thái (⚪ chưa, 🟠 đang học, ✅ đã thành thạo)
-- **Thành tích:** Heatmap theo ngày, thống kê thành thạo, huy hiệu (badges)
-- **Gợi ý ngữ cảnh:** Toast thông báo sau mỗi lần luyện
+### Mastery system hiện tại
+- Lưu localStorage key: `lesson-mastery`
+- Score: 0-100, threshold 80 = mastered
+- States: not-started | in-progress | mastered
 
 ---
 
-## 3. Milestones
+## Kế hoạch
 
-| Mốc | Mô tả | Ước tính |
-|-----|-------|---------|
-| M1 | Tạo dữ liệu bài học JSON (~20 bài đầu) | 2 ngày |
-| M2 | Tạo service/hook `useLessons` | 2 ngày |
-| M3 | Tích hợp lesson vào PronunciationPractice | 3 ngày |
-| M4 | Thêm thanh tiến độ và nút chuyển bài | 2 ngày |
-| M5 | Mở rộng lịch sử (heatmap, badges) | 3 ngày |
-| M6 | Triển khai thuật toán gợi ý thích nghi | 3 ngày |
-| M7 | Thêm toast và gợi ý ngữ cảnh | 2 ngày |
-| M8 | Kiểm thử cross-browser | 2 ngày |
-| M9 | Tài liệu hướng dẫn | 1 ngày |
-| M10 | Tổng hợp, sửa lỗi, release | 2 ngày |
+### Bước 1: Tạo usePracticeData hook
 
-**Tổng:** ~22 ngày (~4-5 tuần)
+```typescript
+// src/hooks/usePracticeData.ts
 
----
+import { useState, useEffect, useMemo } from 'react';
+import lessonsData from '@/data/lessons.json';
+import sentencesData from '@/data/sentences.json';
+import vocabularyData from '@/data/vocabulary.json';
 
-## 4. Success Metrics
+// Storage keys
+const STORAGE_KEYS = {
+  lessons: 'practice-mastery-lessons',
+  sentences: 'practice-mastery-sentences', 
+  vocabulary: 'practice-mastery-vocabulary'
+};
 
-- Tăng tỷ lệ người dùng hoàn thành ≥1 bài/ngày (+30%)
-- Tăng trung bình toneScore sau 2 tuần (+10 điểm)
-- Giảm tỷ lệ bỏ sau lần đầu (<15%)
+export interface MasteryRecord {
+  id: string;
+  score: number;        // 0-100
+  lastPracticed: number; // timestamp
+  completed: number;   // count
+  total: number;
+}
 
----
+export interface PracticeDataReturn {
+  // Lessons
+  lessons: Lesson[];
+  getLessonStatus: (id: string) => Status;
+  getLessonsByCategory: (cat: string) => Lesson[];
+  
+  // Sentences
+  sentences: Sentence[];
+  getSentenceStatus: (id: string) => Status;
+  getSentencesByLevel: (level: number) => Sentence[];
+  
+  // Vocabulary
+  vocabulary: VocabWord[];
+  getVocabStatus: (id: string) => Status;
+  getVocabByLevel: (level: number) => VocabWord[];
+  
+  // Common
+  updateMastery: (type: 'lesson'|'sentence'|'vocab', id: string, score: number, completed: number, total: number) => void;
+  getProgressStats: () => { learned: number; inProgress: number; total: number };
+}
 
-## 5. Out of Scope
-
-- Thay đổi backend API đánh giá phát âm (giữ nguyên)
-- Tích hợp thanh toán hoặc auth mới
-- Ứng dụng mobile native (chỉ web)
-
----
-
-## 6. Dependencies
-
-- Next.js 14+ (hiện tại đang dùng)
-- Framer Motion (cho animations)
-- localStorage cho persistence
-- Web Speech API cho nhận dạng giọng nói
-
----
-
-## 9. Developer Experience Requirements
-
-### 9.1 Getting Started (Target: < 3 min to first lesson)
-
-| Step | Action | UI Element |
-|------|--------|-----------|
-| 1 | Land on app | Dashboard with lesson categories |
-| 2 | See available lessons | Lesson grid/categorized list |
-| 3 | Click "Start" on first lesson | Immediate practice mode |
-
-**TTHW Goal:** 3 clicks, < 60 seconds
-
-### 9.2 Error Handling for Developers
-
-| Error State | Developer Message | Action |
-|-------------|-------------------|--------|
-| Mic permission denied | "Need mic access for pronunciation practice. Click Settings → Allow microphone" | Link to browser settings |
-| Speech recognition unsupported | "Your browser doesn't support speech recognition. Try Chrome or Edge." | Show browser recommendation |
-| localStorage full | "Storage full. Clear old practice history to continue." | Show storage management UI |
-| No lessons loaded | "No lessons available. Check back later or create custom lesson." | Show empty state with guidance |
-
-### 9.3 Lesson Playground/Demo
-
-> **NOT IN SCOPE** - Deferred to future phase
-
-Future enhancement: One-click demo lesson without login/browser permission.
-
-### 9.4 CLI/Developer API (NOT IN SCOPE)
-
-No CLI planned for v1. Consider for future if users want programmatic access.
-
-### 9.5 Developer Onboarding Flow
-
-```
-NEW DEVELOPER JOURNEY
-=====================
-1. Dashboard → See lesson categories (Beginner, Intermediate, Advanced)
-2. Click category → See filtered lessons
-3. Click lesson → Practice mode with examples
-4. Speak → Get pronunciation feedback
-5. View score → See areas to improve
-6. Next lesson suggested based on weak points
+// Status enum
+type Status = 'not-started' | 'in-progress' | 'mastered';
+const MASTERY_THRESHOLD = 80;
 ```
 
-### 9.6 Lesson Versioning
+#### Functions cần implement:
+- `loadMastery(type)` - load từ localStorage
+- `saveMastery(type, mastery)` - save xuống localStorage
+- `updateMastery(type, id, score, completed, total)` - cập nhật score
+- `getStatus(type, id)` - lấy status hiện tại
+- `getByLevel(type, level)` - filter theo level
+- `getByCategory(type, category)` - filter theo category
 
-Add to lesson JSON:
-```json
-{
-  "id": "lesson-01",
-  "version": "1.0.0",
-  "lastUpdated": "2026-04-15",
-  "compatibility": ">=1.0.0"
+---
+
+### Bước 2: Refactor PracticeHub.tsx - 3 Tabs
+
+```typescript
+// Tab structure
+type Tab = 'lessons' | 'sentences' | 'vocabulary';
+
+const tabs = [
+  { id: 'lessons', label: 'Bài học', count: 200 },
+  { id: 'sentences', label: 'Câu', count: 22239 },
+  { id: 'vocabulary', label: 'Từ vựng', count: 5000 }
+];
+```
+
+#### Tab: Lessons
+- Hiển thị grid các lesson cards
+- Filter: dropdown category (greeting, daily, family, etc.)
+- Status badge: ✓ (mastered), 🔄 (in-progress)
+- Click → mở PronunciationPractice với lesson targets
+
+#### Tab: Sentences  
+- Hiển thị grid các sentence cards
+- Filter: HSK level dropdown (1, 2, 3, 4)
+- Status badge
+- Click → practice câu đó
+
+#### Tab: Vocabulary
+- Hiển thị grid các vocab cards
+- Filter: HSK level (1-6)
+- Icon 🔊 nếu có audio_url
+- Status badge
+- Click → practice từ đó
+
+---
+
+### Bước 3: Refactor PronunciationPractice.tsx
+
+```typescript
+// Targets có thể từ 3 nguồn
+interface PracticeTarget {
+  id: string;
+  type: 'lesson' | 'sentence' | 'vocab';
+  text: string;
+  pinyin?: string;
+  translation?: string;
+  audioUrl?: string;  // vocabulary có sẵn
+}
+
+// Khi complete → update mastery đúng type
+const handleComplete = (target: PracticeTarget) => {
+  updateMastery(target.type, target.id, newScore, completed, total);
+};
+```
+
+---
+
+### Bước 4: UI Components
+
+#### StatusBadge
+```tsx
+const StatusBadge = ({ status }: { status: Status }) => {
+  switch (status) {
+    case 'mastered': return <span className="text-green-500">✓</span>;
+    case 'in-progress': return <span className="text-amber-500">🔄</span>;
+    default: return null;
+  }
+};
+```
+
+#### Tab Buttons
+```tsx
+const TabButton = ({ tab, active, onClick }: TabButtonProps) => (
+  <button className={cn(
+    "px-4 py-2 rounded-full",
+    active ? "bg-brand-primary text-white" : "bg-gray-100"
+  )}>
+    {tab.label} ({tab.count})
+  </button>
+);
+```
+
+#### LevelFilter
+```tsx
+const LevelFilter = ({ value, onChange }: { value: number; onChange: (n: number) => void }) => (
+  <select value={value} onChange={e => onChange(Number(e.target.value))}>
+    <option value={0}>Tất cả levels</option>
+    <option value={1}>HSK 1</option>
+    <option value={2}>HSK 2</option>
+    ...
+  </select>
+);
+```
+
+---
+
+## File changes
+
+| File | Action |
+|------|--------|
+| src/hooks/usePracticeData.ts | Tạo mới |
+| src/components/chat/PracticeHub.tsx | Refactor lớn |
+| src/components/chat/PronunciationPractice.tsx | Thêm type support |
+| src/components/chat/LessonSelector.tsx | Giữ nguyên hoặc remove |
+| src/hooks/useLessons.ts | Giữ nguyên (legacy) |
+
+---
+
+## Implementation order
+
+1. Tạo `usePracticeData.ts` - hook chính
+2. Tạo UI components (StatusBadge, TabButton, LevelFilter)
+3. Refactor `PracticeHub.tsx` - thêm 3 tabs
+4. Update `PronunciationPractice.tsx` - support 3 target types
+5. Test flow: lessons → sentences → vocabulary
+
+---
+
+## Duolingo-style mastery visual
+
+```
+┌─────────────────────────────────────────┐
+│  🔥 Streak: 5 ngày                    │
+├─────────────────────────────────────────┤
+│  [ Bài học ] [ Câu ] [ Từ vựng ]      │
+├─────────────────────────────────────────┤
+│                                         │
+│  ┌─────────┐ ┌─────────┐ ┌─────────┐    │
+│  │ ✓ Chào  │ │ 🔄 Câu  │ │   Từ   │    │
+│  │  hỏi   │ │  số 1   │ │  vựng  │    │
+│  │ 10 câu  │ │  Level  │ │  🔊   │    │
+│  └─────────┘ └─────────┘ └─────────┘    │
+│                                         │
+└─────────────────────────────────────────┘
+```
+
+```css
+/* Status indicators */
+.mastered { 
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: white;
+}
+
+.in-progress {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: white;
 }
 ```
 
 ---
 
-## 8. Engineering Requirements
+## Câu hỏi trước khi implement
 
-### 8.1 Data Architecture
+1. [OK] Giữ nguyên cả 3 data sources?
+2. [OK] 3 tabs riêng biệt?
+3. [OK] Không cần search?
+4. [OK] Mastery tracking giống Duolingo?
 
-| Concern | Solution |
-|---------|---------|
-| Lesson data | Static JSON in `src/data/lessons.json` |
-| Mastery storage | Wrapper around localStorage in `src/lib/masteryStorage.ts` |
-| State management | React Context (`LessonContext`) - tận dụng existing store pattern |
-| No backend changes | Keep existing pronunciation API |
-
-### 8.2 File Structure
-
-```
-src/
-├── data/
-│   └── lessons.json          # Lesson catalog (20 bài đầu)
-├── hooks/
-│   └── useLessons.ts        # Lesson selection + adaptive logic
-├── components/
-│   ├── lesson/
-│   │   ├── LessonSelector.tsx
-│   │   ├── LessonCard.tsx
-│   │   └── LessonEmptyState.tsx
-│   └── progress/
-│       ├── ProgressHeatmap.tsx
-│       └── AchievementBadges.tsx
-└── lib/
-    └── masteryStorage.ts      # localStorage wrapper
-```
-
-### 8.3 Test Coverage Requirements
-
-| Component | Test Type | Priority |
-|-----------|-----------|----------|
-| `useLessons` hook | Unit | Required |
-| Mastery calculation | Unit | Required |
-| Lesson selector UI | Component | Required |
-| Adaptive algorithm | Unit | Required |
-| Mastery persistence | Integration | Nice to have |
-
-### 8.4 Error Handling
-
-| Failure State | Handling |
-|---------------|----------|
-| localStorage full | Graceful degradation, warn user |
-| Invalid lesson JSON | Fail fast with error boundary |
-| Speech API unavailable | Show fallback UI with instructions |
-
-### 8.5 CI/CD (NOT IN SCOPE)
-
-> Deployment pipeline deferred to future phase.
-> Current: Manual deploy via `npm run build && npm run start`
-
----
-
-## 7. Design Requirements (RATING: 5/10 → 7/10)
-
-### 7.1 Empty States
-
-| State | Design | Component |
-|-------|--------|-----------|
-| No lessons | Warm welcome + "Browse Lessons" CTA | `LessonEmptyState.tsx` |
-| Loading | Skeleton loader with shimmer | `LessonSkeleton.tsx` |
-| Search empty | "No results for '[query]'" + clear search | `SearchEmpty.tsx` |
-| First time user | Onboarding tooltip + primary lesson highlight | `FirstTimeTooltip.tsx` |
-
-### 7.2 Visual Hierarchy
-
-**Lesson Selection Screen:**
-1. ~~Title + difficulty badge~~ → 2. ~~Start button~~ → 3. ~~Progress indicator~~ → 4. ~~Mastery status~~
-
-**Practice Screen:**
-1. Target text (largest) → 2. Pinyin → 3. Translation → 4. Mic/Play controls → 5. Score panel
-
-### 7.3 Visual Design System
-
-| Element | Spec |
-|---------|------|
-| Font | `Geist` (existing) + Chinese fallback |
-| Primary color | `#6366F1` (indigo-500) |
-| Success | `#22C55E` (green-500) |
-| Error | `#EF4444` (red-500) |
-| Progress bar | Gradient `#6366F1` → `#8B5CF6` |
-| Spacing | 4px base (0.25rem), 16px card padding |
-
-### 7.4 Edge Cases
-
-- **Mic denied**: Show permission denied modal with "Open Settings" button
-- **Network offline**: Show offline banner + "Practice Offline" mode
-- **Speech timeout (10s)**: Auto-stop + "Try again or speak slower" prompt
-- **No audio detected**: "No speech detected. Try speaking closer to mic."
-
-### 7.5 Responsive Breakpoints
-
-| Breakpoint | Layout |
-|-----------|-------|
-| `<640px` | Single column, stacked cards |
-| `640-1024px` | 2-column grid |
-| `>1024px` | 3-column + sidebar |
-
-### 7.6 Accessibility
-
-- Keyboard nav: Tab through lesson cards, Enter to select
-- Screen reader: `aria-label` on all interactive elements
-- Focus visible: `ring-2 ring-primary-500` on focus
-- Color contrast: WCAG AA minimum (4.5:1 for text)
-- Touch targets: Minimum 44x44px
+**Sẵn sàng implement?**

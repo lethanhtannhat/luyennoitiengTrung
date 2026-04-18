@@ -4,7 +4,7 @@
 import type { PronunciationAssessment, PronunciationHistoryEntry } from '@/types';
 
 const KEY = 'chinese-chat:pronunciation-history:v2';
-const MAX_ENTRIES = 500;
+const MAX_ENTRIES = 100;
 
 export interface SentenceSummary {
   targetText: string;

@@ -1,289 +1,179 @@
-'use client';
+'use client'
 
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Bell, Sparkles, BookOpen, Zap, MessageSquare, Plus } from 'lucide-react';
-import { useChatStore } from '@/stores/useChatStore';
-import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
-import { useTextToSpeech } from '@/hooks/useTextToSpeech';
-import { usePronunciationStreak } from '@/hooks/usePronunciationStreak';
-import { useLessons } from '@/hooks/useLessons';
-import { MainSidebar } from '@/components/layout/MainSidebar';
-import { FeaturedBanner, StatCard, TopicGrid } from '@/components/ui/DashboardComponents';
-import { ProgressChart, UserProfileHeader } from '@/components/ui/RightSidebarComponents';
-import { SessionGrid } from '@/components/sidebar/ChatSessions';
-import { ChatWindow } from '@/components/chat/ChatWindow';
-import { MessageInput } from '@/components/chat/MessageInput';
-import { PronunciationPractice } from '@/components/chat/PronunciationPractice';
-import { LessonSelector } from '@/components/chat/LessonSelector';
-import { textToPinyin } from '@/lib/pinyin';
-import { Topic } from '@/types';
+import { useAuth } from '@/contexts/AuthContext'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect } from 'react'
+import { MessageSquare, Mic, TrendingUp, Sparkles, ArrowRight, CheckCircle } from 'lucide-react'
 
-export default function Dashboard() {
-  const [activeNav, setActiveNav] = useState<'dashboard' | 'chat' | 'practice'>('dashboard');
-  const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+const features = [
+  {
+    icon: MessageSquare,
+    title: 'AI Conversation Partner',
+    description: 'Practice Mandarin with an intelligent AI that adapts to your level'
+  },
+  {
+    icon: Mic,
+    title: 'Pronunciation Practice',
+    description: 'Real-time speech recognition to perfect your tones'
+  },
+  {
+    icon: TrendingUp,
+    title: 'Progress Tracking',
+    description: 'Track your learning journey with detailed analytics'
+  },
+  {
+    icon: Sparkles,
+    title: 'Personalized Learning',
+    description: 'AI-powered lessons tailored to your goals'
+  }
+]
 
-  // Store state
-  const {
-    sessions,
-    currentSessionId,
-    settings,
-    isTyping,
-    setCurrentSessionId,
-    deleteSession,
-    sendMessage,
-    setSettings,
-    setViewMode,
-    createNewSession,
-    getCurrentSession
-  } = useChatStore();
+const testimonials = [
+  { name: 'Minh', text: 'This helped me pass HSK3!' },
+  { name: 'Linh', text: 'Best way to practice speaking at home' },
+  { name: 'Tuấn', text: 'Love the pronunciation feedback' }
+]
 
-  const { streak } = usePronunciationStreak();
-  const { suggestedNextLesson } = useLessons();
+export default function LandingPage() {
+  const { user, loading, signInWithGoogle } = useAuth()
+  const router = useRouter()
 
-  const currentSession = getCurrentSession();
-  const messages = currentSession?.messages || [];
-
-  // Audio/Speech hooks
-  const { speak, isSpeaking } = useTextToSpeech();
-  const {
-    isListening,
-    transcript,
-    isSupported: isSpeechSupported,
-    startListening,
-    stopListening,
-  } = useSpeechRecognition();
-
-  // Practice targets derived from current session (for chat mode)
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const _practiceTargets = (() => {
-    if (!currentSession) return [];
-    const seen = new Set<string>();
-    const targets: Array<{ id: string; text: string; translation?: string; pinyin?: string }> = [];
-    for (let i = currentSession.messages.length - 1; i >= 0; i--) {
-      const m = currentSession.messages[i];
-      if (m.role === 'assistant' && !seen.has(m.content)) {
-        seen.add(m.content);
-        targets.push({ id: m.id, text: m.content, translation: m.translation, pinyin: textToPinyin(m.content) });
-      }
+  useEffect(() => {
+    if (user && !loading) {
+      router.push('/app')
     }
-    return targets;
-  })();
+  }, [user, loading, router])
 
-  const handleNavigate = (section: 'dashboard' | 'chat' | 'practice') => {
-    setActiveNav(section);
-    if (section === 'chat') setViewMode('chat');
-    if (section === 'practice') setViewMode('practice');
-    if (section !== 'practice') setSelectedLessonId(null);
-  };
-
-  const handleTopicSelect = (topic: Topic) => {
-    setSettings({ topic });
-    createNewSession();
-    handleNavigate('chat');
-  };
-
-  const handleSelectLesson = (lessonId: string) => {
-    setSelectedLessonId(lessonId);
-  };
-
-  const handleBackToLessons = () => {
-    setSelectedLessonId(null);
-  };
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-violet-50 via-white to-blue-50">
+        <div className="w-8 h-8 border-4 border-brand-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
 
   return (
-    <div className="flex h-screen bg-bg-main">
-      {/* 1. Left Sidebar Navigation */}
-      <MainSidebar activeSection={activeNav} onNavigate={handleNavigate} />
-
-      {/* 2. Main Content Area */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Top Header */}
-        <header className="flex h-20 items-center justify-between bg-white px-10 shadow-sm shadow-black/[0.02]">
-          <div className="flex w-full max-w-xl items-center gap-4 rounded-2xl bg-bg-main px-4 py-3 ring-1 ring-gray-100 focus-within:ring-brand-primary">
-            <Search className="h-5 w-5 text-text-muted" />
-            <input 
-              type="text" 
-              placeholder="Tìm kiếm nội dung học tập hoặc hội thoại..."
-              className="w-full bg-transparent text-sm outline-none placeholder:text-text-muted"
-            />
+    <div className="min-h-screen bg-gradient-to-br from-violet-50 via-white to-blue-50">
+      {/* Header */}
+      <header className="flex items-center justify-between px-8 py-6 max-w-7xl mx-auto">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-primary text-white shadow-lg shadow-brand-primary/20">
+            <span className="text-xl font-bold">C</span>
           </div>
+          <span className="text-xl font-bold tracking-tight text-gray-900">COURSU <span className="text-brand-primary">AI</span></span>
+        </div>
+        <button
+          onClick={signInWithGoogle}
+          className="flex items-center gap-2 rounded-xl bg-brand-primary px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-primary/90 transition-colors shadow-lg shadow-brand-primary/20"
+        >
+          Bắt đầu ngay
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </header>
 
-          <div className="flex items-center gap-4">
-            <button className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-white text-text-muted shadow-sm ring-1 ring-gray-100 transition-all hover:text-brand-primary">
-              <Bell className="h-5 w-5" />
-              <div className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-red-500" />
-            </button>
-            <button className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-text-muted shadow-sm ring-1 ring-gray-100 transition-all hover:text-brand-primary">
-              <Sparkles className="h-5 w-5" />
+      {/* Hero */}
+      <main className="max-w-7xl mx-auto px-8 pt-16 pb-24">
+        <div className="text-center max-w-3xl mx-auto">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-primary/10 text-brand-primary text-sm font-medium mb-6">
+            <Sparkles className="h-4 w-4" />
+            <span>AI-Powered Mandarin Learning</span>
+          </div>
+          
+          <h1 className="text-5xl md:text-6xl font-bold text-gray-900 mb-6 leading-tight">
+            Học tiếng Trung<br />
+            <span className="text-brand-primary">cùng AI</span>
+          </h1>
+          
+          <p className="text-xl text-gray-600 mb-10 max-w-2xl mx-auto">
+            Luyện giao tiếp như đang nói chuyện với người Trung Quốc thật. 
+            AI sửa phát âm, giải thích ngữ pháp, và theo dõi tiến trình của bạn.
+          </p>
+
+          <div className="flex items-center justify-center gap-4">
+            <button
+              onClick={signInWithGoogle}
+              className="flex items-center gap-3 rounded-xl bg-brand-primary px-8 py-4 text-lg font-bold text-white hover:bg-brand-primary/90 transition-colors shadow-xl shadow-brand-primary/20"
+            >
+              <svg className="h-6 w-6" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+              </svg>
+              Đăng nhập với Google
             </button>
           </div>
-        </header>
+        </div>
 
-        {/* Content Body */}
-        <div className={`flex-1 ${activeNav === 'dashboard' ? 'px-10 py-8 overflow-y-auto scroll-smooth' : 'px-4 py-3 overflow-hidden'}`}>
-          <AnimatePresence mode="wait">
-            {activeNav === 'dashboard' ? (
-              <motion.div
-                key="dashboard"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                className="space-y-10"
-              >
-                {/* Banner */}
-                <FeaturedBanner 
-                  title="Sharpen Your Skills With Professional AI Chinese Coach"
-                  subtitle="Xiao Ming brings you the best cultural and linguistic experience."
-                  buttonText="Start Chatting"
-                  onClick={() => handleNavigate('chat')}
-                />
+        {/* Features */}
+        <div className="mt-32 grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {features.map((feature, i) => (
+            <div
+              key={i}
+              className="bg-white rounded-3xl p-8 shadow-xl shadow-black/[0.02] ring-1 ring-gray-100"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-primary/10 text-brand-primary mb-5">
+                <feature.icon className="h-6 w-6" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">{feature.title}</h3>
+              <p className="text-gray-600">{feature.description}</p>
+            </div>
+          ))}
+        </div>
 
-                {/* Stats Row */}
-                <div className="flex flex-wrap gap-6">
-                  <StatCard
-                    icon={BookOpen}
-                    label="HSK Level"
-                    value={settings.hskLevel}
-                    sublabel={`/${6} Completed`}
-                    delay={0.1}
-                  />
-                  <StatCard
-                    icon={MessageSquare}
-                    label="Active Sessions"
-                    value={sessions.length}
-                    sublabel="Total Chats"
-                    color="bg-emerald-500"
-                    delay={0.2}
-                  />
-                  <StatCard
-                    icon={Zap}
-                    label="Streak"
-                    value={streak}
-                    sublabel="Days in a row"
-                    color="bg-amber-500"
-                    delay={0.3}
-                  />
-                </div>
+        {/* Social Proof */}
+        <div className="mt-24 text-center">
+          <p className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-8">Trusted by learners</p>
+          <div className="flex items-center justify-center gap-8">
+            {testimonials.map((t, i) => (
+              <div key={i} className="flex items-center gap-2 text-gray-600">
+                <CheckCircle className="h-5 w-5 text-emerald-500" />
+                <span className="font-medium">{t.name}</span>
+                <span className="text-gray-400">—</span>
+                <span>{t.text}</span>
+              </div>
+            ))}
+          </div>
+        </div>
 
-                {/* Topic Grid */}
+        {/* How it works */}
+        <div className="mt-32 max-w-2xl mx-auto">
+          <h2 className="text-3xl font-bold text-gray-900 text-center mb-12">Cách nó hoạt động</h2>
+          <div className="space-y-6">
+            {[
+              { n: '01', title: 'Đăng nhập bằng Google', desc: 'Tạo tài khoản miễn phí trong 10 giây' },
+              { n: '02', title: 'Chọn chủ đề', desc: 'Từ giao tiếp hàng ngày đến HSK' },
+              { n: '03', title: 'Luyện tập với AI', desc: 'Nhận phản hồi tức thì về phát âm' }
+            ].map((step, i) => (
+              <div key={i} className="flex items-center gap-6 bg-white rounded-2xl p-6 shadow-lg">
+                <span className="text-2xl font-bold text-brand-primary">{step.n}</span>
                 <div>
-                  <div className="mb-6 flex items-center justify-between">
-                    <h3 className="text-xl font-bold text-text-main">Chọn chủ đề</h3>
-                  </div>
-                  <TopicGrid onSelect={handleTopicSelect} />
+                  <h3 className="font-bold text-gray-900">{step.title}</h3>
+                  <p className="text-gray-600">{step.desc}</p>
                 </div>
+              </div>
+            ))}
+          </div>
+        </div>
 
-                {/* Sessions Grid */}
-                <div>
-                  <div className="mb-6 flex items-center justify-between">
-                    <h3 className="text-xl font-bold text-text-main">Continue Learning</h3>
-                    <button className="text-sm font-bold text-brand-primary hover:underline">See All</button>
-                  </div>
-                  <SessionGrid 
-                    sessions={sessions}
-                    currentSessionId={currentSessionId}
-                    onSelect={(id) => { setCurrentSessionId(id); handleNavigate('chat'); }}
-                    onDelete={deleteSession}
-                  />
-                </div>
-              </motion.div>
-            ) : activeNav === 'chat' ? (
-              <motion.div
-                key="chat"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex h-full flex-col overflow-hidden rounded-[2.5rem] bg-white shadow-xl shadow-black/[0.02] ring-1 ring-gray-100"
-              >
-                <div className="flex h-16 items-center justify-between border-b border-gray-50 px-8">
-                   <h3 className="text-sm font-bold text-text-main uppercase tracking-widest">
-                    {currentSession?.title || 'Phòng trò chuyện'}
-                   </h3>
-                   <div className="flex items-center gap-4">
-                     <div className="flex items-center gap-2">
-                       <span className="flex h-2 w-2 rounded-full bg-emerald-500" />
-                       <span className="text-xs font-bold text-emerald-500">Xiao Ming is Online</span>
-                     </div>
-                     <button
-                       onClick={createNewSession}
-                       className="flex items-center gap-1.5 rounded-xl bg-brand-primary/10 px-3 py-1.5 text-xs font-bold text-brand-primary transition-all hover:bg-brand-primary hover:text-white"
-                     >
-                       <Plus className="h-3.5 w-3.5" />
-                       New Chat
-                     </button>
-                   </div>
-                </div>
-                <div className="flex-1 overflow-hidden relative">
-                   <ChatWindow
-                      messages={messages}
-                      isTyping={isTyping}
-                      showPinyin={settings.showPinyin}
-                      showTranslation={settings.showTranslation}
-                      onSpeak={speak}
-                      isSpeaking={isSpeaking}
-                      onSuggestedReply={(text) => sendMessage(text, speak)}
-                   />
-                </div>
-                <div className="p-6">
-                  <MessageInput 
-                    onSend={(content) => sendMessage(content, speak)}
-                    isLoading={isTyping}
-                    isListening={isListening}
-                    transcript={transcript}
-                    isSpeechSupported={isSpeechSupported}
-                    onStartListening={startListening}
-                    onStopListening={stopListening}
-                  />
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="practice"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="h-full rounded-[2.5rem] bg-white p-3 shadow-xl shadow-black/[0.02] ring-1 ring-gray-100"
-              >
-                {selectedLessonId ? (
-                  <div className="h-full flex flex-col">
-                    <button
-                      onClick={handleBackToLessons}
-                      className="mb-2 flex items-center gap-2 text-sm font-bold text-brand-primary hover:underline"
-                    >
-                      ← Quay lại
-                    </button>
-                    <PronunciationPractice 
-                      lessonId={selectedLessonId}
-                      onSpeak={speak}
-                    />
-                  </div>
-                ) : (
-                  <LessonSelector 
-                    onSelectLesson={handleSelectLesson}
-                    suggestedLessonId={suggestedNextLesson?.id}
-                  />
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+        {/* CTA */}
+        <div className="mt-24 text-center">
+          <h2 className="text-3xl font-bold text-gray-900 mb-6">Sẵn sàng bắt đầu?</h2>
+          <button
+            onClick={signInWithGoogle}
+            className="flex items-center gap-3 rounded-xl bg-brand-primary px-8 py-4 text-lg font-bold text-white hover:bg-brand-primary/90 transition-colors shadow-xl mx-auto"
+          >
+            Đăng nhập ngay —
+            <ArrowRight className="h-5 w-5" />
+          </button>
         </div>
       </main>
 
-      {/* 3. Right Sidebar - Profile & Progress */}
-      <aside className="hidden w-80 overflow-y-auto border-l border-border-main bg-white px-8 py-10 xl:block">
-        <UserProfileHeader />
-        <div className="my-10 h-px bg-gray-100" />
-        <ProgressChart />
-        
-        <div className="mt-10 rounded-3xl bg-brand-primary/5 p-6 ring-1 ring-brand-primary/10">
-          <h4 className="mb-2 text-sm font-bold text-brand-primary">Study Tip</h4>
-          <p className="text-xs leading-relaxed text-text-main opacity-80">
-            Luyện tập 15 phút mỗi ngày giúp tăng khả năng ghi nhớ từ vựng lên đến 40%. Hãy thử luyện tập ngay nhé!
-          </p>
-        </div>
-      </aside>
-
+      {/* Footer */}
+      <footer className="border-t border-gray-100 py-8 text-center text-gray-400 text-sm">
+        <p>© 2026 COURSU AI — Học tiếng Trung thông minh</p>
+      </footer>
     </div>
-  );
+  )
 }

@@ -23,7 +23,13 @@ function clamp(v: number, lo = 0, hi = 100): number {
 
 // ---- Character-level alignment ----
 
-function alignCharacters(target: string, recognized: string): PronunciationCharacterResult[] {
+interface AlignmentResult {
+  chars: PronunciationCharacterResult[];
+  extras: string[]; // recognized chars that didn't map to any target char
+  recognizedCount: number;
+}
+
+function alignCharacters(target: string, recognized: string): AlignmentResult {
   const t = Array.from(extractChinese(target));
   const r = Array.from(extractChinese(recognized));
   const results: PronunciationCharacterResult[] = [];
@@ -56,31 +62,103 @@ function alignCharacters(target: string, recognized: string): PronunciationChara
       results.push({ character: ch, status: 'correct', expectedPinyin, actualCharacter: ch, actualPinyin: expectedPinyin });
     } else {
       // Check same-pinyin partial match from unmatched recognized chars
-      const partial = r.find((rc, idx) => !matchedR.has(idx) && textToPinyin(rc).replace(/[̄́̌̀]/g, '') === expectedPinyin.replace(/[̄́̌̀]/g, ''));
-      if (partial) {
+      const partialIdx = r.findIndex((rc, idx) => !matchedR.has(idx) && textToPinyin(rc).replace(/[̄́̌̀]/g, '') === expectedPinyin.replace(/[̄́̌̀]/g, ''));
+      if (partialIdx >= 0) {
+        matchedR.add(partialIdx);
+        const partial = r[partialIdx];
         results.push({ character: ch, status: 'partial', expectedPinyin, actualCharacter: partial, actualPinyin: textToPinyin(partial) });
       } else {
         results.push({ character: ch, status: 'wrong', expectedPinyin });
       }
     }
   }
-  return results;
+
+  const extras = r.filter((_, idx) => !matchedR.has(idx));
+  return { chars: results, extras, recognizedCount: r.length };
 }
 
 // ---- Sub-scores ----
 
-function scoreAccuracy(chars: PronunciationCharacterResult[], confidence?: number): number {
-  if (chars.length === 0) return 0;
+function textF1(chars: PronunciationCharacterResult[], recognizedCount: number): number {
+  if (chars.length === 0 || recognizedCount === 0) return 0;
   let pts = 0;
   for (const c of chars) {
     if (c.status === 'correct') pts += 1;
     else if (c.status === 'partial') pts += 0.5;
   }
-  const ratio = pts / chars.length;
-  // Confidence modulates: high confidence boosts, low penalises
-  const conf = typeof confidence === 'number' ? confidence : 0.8;
-  const confAdj = 0.85 + conf * 0.15; // 0.85..1.0
-  return clamp(ratio * 100 * confAdj);
+  const recall = pts / chars.length;
+  const precision = pts / recognizedCount;
+  return precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+}
+
+function scoreAccuracy(
+  _targetText: string,
+  chars: PronunciationCharacterResult[],
+  recognizedText: string,
+  recognizedCount: number,
+  confidence?: number,
+  comparison?: ComparisonResult,
+  audioMetrics?: PronunciationAudioMetrics,
+): number {
+  const isVocab = chars.length > 0 && chars.length <= 2;
+  const sttHasOutput = recognizedText.trim().length > 0;
+
+  // Vocab + TTS reference: audio similarity is the primary signal, but let
+  // STT override when it clearly disagrees (user said a completely different
+  // syllable). Single-syllable energy envelopes are near-identical across
+  // sounds, so audio alone is too lenient.
+  if (isVocab && comparison) {
+    const shape = comparison.pitchShapeSimilarity;
+    const energy = comparison.energyShapeSimilarity;
+    const audioBased = (shape * 0.6 + energy * 0.4) * 100;
+
+    if (sttHasOutput) {
+      const f1 = textF1(chars, recognizedCount);
+      if (f1 > 0) {
+        // STT confirms target was said (fully or partially) → audio + bonus
+        return clamp(audioBased + f1 * 20);
+      }
+      // STT returned a completely different utterance → heavy penalty,
+      // keep only a small fraction of audio score as benefit of doubt
+      // (STT can still misrecognize homophones occasionally).
+      return clamp(audioBased * 0.35);
+    }
+
+    // STT silent (common for isolated syllables) → trust audio similarity
+    return clamp(audioBased);
+  }
+
+  // STT returned text → trust it. If user said something different from
+  // target (e.g. "ni" when target is "shuo"), F1=0 → accuracy=0. This is
+  // the correct behaviour — we have direct evidence of a wrong utterance.
+  if (sttHasOutput) {
+    if (chars.length === 0) return 0;
+    const f1 = textF1(chars, recognizedCount);
+    const conf = (typeof confidence === 'number' && confidence > 0) ? confidence : 0.8;
+    const confAdj = 0.85 + conf * 0.15;
+    return clamp(f1 * 100 * confAdj);
+  }
+
+  // STT returned nothing. Try audio similarity vs reference.
+  if (comparison) {
+    const shape = comparison.pitchShapeSimilarity;
+    const energy = comparison.energyShapeSimilarity;
+    return clamp((shape * 0.6 + energy * 0.4) * 100);
+  }
+
+  // Last resort: vocab with neither STT result nor TTS reference. Use
+  // audioMetrics as a weak signal — only enough to not punish clearly
+  // spoken syllables when both Chrome STT and ElevenLabs fail us.
+  if (isVocab && audioMetrics) {
+    const m = audioMetrics;
+    if (m.voicedFrameCount <= 5) return 0;
+    const speech = Math.min(1, m.speechRatio ?? 0);
+    const pitchOk = (m.pitchStdDevHz ?? 0) > 8;
+    const loud = (m.averageRms ?? 0) > 0.015;
+    return clamp(35 + speech * 25 + (pitchOk ? 15 : 0) + (loud ? 10 : 0));
+  }
+
+  return 0;
 }
 
 function scoreCompleteness(chars: PronunciationCharacterResult[]): number {
@@ -187,16 +265,21 @@ export function buildPronunciationAssessment(input: BuildInput): PronunciationAs
   const { targetText, recognizedText, confidence, audioMetrics, comparison } = input;
   const targetPinyin = textToPinyin(targetText);
   const recognizedPinyin = textToPinyin(recognizedText);
-  const characterResults = alignCharacters(targetText, recognizedText);
+  const alignment = alignCharacters(targetText, recognizedText);
+  const characterResults = alignment.chars;
 
-  const accuracyScore = scoreAccuracy(characterResults, confidence);
-  const completenessScore = scoreCompleteness(characterResults);
-  const confidenceScore = clamp((confidence ?? 0.8) * 100);
+  // Calculate audio sub-scores first (needed for vocab fallback)
   const fluencyScore = scoreFluency(audioMetrics);
   const toneScore = scoreTone(audioMetrics, comparison);
   const clarityScore = scoreClarity(audioMetrics, comparison);
   const rhythmScore = scoreRhythm(audioMetrics, comparison);
   const audioScore = scoreAudio(fluencyScore, toneScore, clarityScore, rhythmScore);
+
+  const accuracyScore = scoreAccuracy(targetText, characterResults, recognizedText, alignment.recognizedCount, confidence, comparison, audioMetrics);
+  const completenessScore = scoreCompleteness(characterResults);
+  // Treat confidence=0 (never received final result) as unknown → default 0.8
+  const effectiveConfidence = (confidence != null && confidence > 0) ? confidence : 0.8;
+  const confidenceScore = clamp(effectiveConfidence * 100);
 
   // Overall: accuracy is primary (40%), audio composite 50%, confidence 10%
   const overallScore = clamp(
@@ -206,7 +289,7 @@ export function buildPronunciationAssessment(input: BuildInput): PronunciationAs
   const matchedCharacters = characterResults.filter(c => c.status === 'correct').map(c => c.character);
   const partialCharacters = characterResults.filter(c => c.status === 'partial').map(c => c.character);
   const missingCharacters = characterResults.filter(c => c.status === 'wrong').map(c => c.character);
-  const extraCharacters: string[] = [];
+  const extraCharacters = alignment.extras;
 
   return {
     targetText,

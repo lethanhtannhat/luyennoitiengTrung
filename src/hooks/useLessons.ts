@@ -1,7 +1,40 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import lessonsData from '@/data/lessons.json';
+import lessonsJson from '@/data/lessons.json';
+
+interface RawLesson {
+  id: string;
+  level: number;
+  title: string;
+  description?: string;
+  topics?: string[];
+  focus?: { initials: string[]; finals: string[] };
+  toneRules?: string[];
+  examples: LessonExample[];
+  difficulty?: number;
+  prerequisiteIds?: string[];
+  estimatedTime?: number;
+}
+
+interface RawMetadata {
+  version?: string;
+  name?: string;
+  description?: string;
+  updatedAt?: string;
+  source?: string;
+  totalLessons?: number;
+  totalExamples?: number;
+  levels?: { level: number; name: string; hsk: number; description: string }[];
+  categories?: { id: string; name: string; icon?: string }[];
+}
+
+interface RawData {
+  metadata?: RawMetadata;
+  lessons: RawLesson[];
+}
+
+const lessonsData = lessonsJson as RawData;
 
 export interface LessonExample {
   text: string;
@@ -47,6 +80,18 @@ export interface LessonCategory {
   id: string;
   name: string;
   lessonIds: string[];
+}
+
+export interface DatasetMetadata {
+  version?: string;
+  name?: string;
+  description?: string;
+  updatedAt?: string;
+  source?: string;
+  totalLessons?: number;
+  totalExamples?: number;
+  levels?: LevelDefinition[];
+  categories?: CategoryDefinition[];
 }
 
 export interface LessonsMetadata {
@@ -129,6 +174,38 @@ function findSuggestedLesson(
     if (lessonMastery && lessonMastery.masteryScore >= MASTERY_THRESHOLD) {
       return false;
     }
+
+    const allPrerequisitesMet = lesson.prerequisiteIds.every(
+      prereqId => mastery[prereqId] && mastery[prereqId].masteryScore >= MASTERY_THRESHOLD
+    );
+
+    return allPrerequisitesMet;
+  });
+
+  if (availableLessons.length === 0) {
+    return lessons.find(l => l.id === currentLessonId) || lessons[0];
+  }
+
+  const lowestMastery = availableLessons
+    .map(lesson => ({
+      lesson,
+      score: mastery[lesson.id]?.masteryScore || 0
+    }))
+    .sort((a, b) => a.score - b.score);
+
+  return lowestMastery[0]?.lesson || null;
+}
+
+function findNextLesson(
+  lessons: Lesson[],
+  mastery: Record<string, LessonMastery>,
+  currentLessonId: string | null
+): Lesson | null {
+  const availableLessons = lessons.filter(lesson => {
+    const lessonMastery = mastery[lesson.id];
+    if (lessonMastery && lessonMastery.masteryScore >= MASTERY_THRESHOLD) {
+      return false;
+    }
     
     const allPrerequisitesMet = lesson.prerequisiteIds.every(
       prereqId => mastery[prereqId] && mastery[prereqId].masteryScore >= MASTERY_THRESHOLD
@@ -156,11 +233,72 @@ export function useLessons(initialLessonId?: string): UseLessonsReturn {
   const [currentLessonId, setCurrentLessonId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const lessons = useMemo(() => lessonsData.lessons as Lesson[], []);
-  const metadata = useMemo(() => lessonsData.metadata as LessonsMetadata, []);
+  interface SourceLesson {
+    id: string;
+    level: number;
+    title: string;
+    description?: string;
+    topics?: string[];
+    focus?: { initials: string[]; finals: string[] };
+    toneRules?: string[];
+    examples: LessonExample[];
+    difficulty?: number;
+    prerequisiteIds?: string[];
+    estimatedTime?: number;
+  }
+
+  const lessonsList = lessonsData.lessons || [];
+
+  const transformLessons = useMemo(() => {
+    return lessonsList.map((lesson: SourceLesson) => ({
+      id: lesson.id,
+      level: lesson.level,
+      title: lesson.title,
+      description: lesson.description || '',
+      topics: lesson.topics || [],
+      focus: lesson.focus || { initials: [], finals: [] },
+      toneRules: lesson.toneRules || ['tone1', 'tone2', 'tone3', 'tone4'],
+      examples: lesson.examples || [],
+      difficulty: lesson.difficulty || lesson.level,
+      prerequisiteIds: lesson.prerequisiteIds || [],
+      estimatedTime: lesson.estimatedTime || 5,
+    })) as Lesson[];
+  }, []);
+
+  const lessons = useMemo(() => transformLessons, [transformLessons]);
+
+  const meta = lessonsData.metadata || {};
+
+  const metadata = useMemo(() => {
+    const cats = (meta.categories || []).map((c: { id: string; name: string }) => ({
+      id: c.id,
+      name: c.name,
+      lessonIds: lessonsList
+        .filter((l: SourceLesson) => (l.topics || []).includes(c.id))
+        .map((l: SourceLesson) => l.id)
+    }));
+    return {
+      version: meta.version || '2.0',
+      lastUpdated: meta.updatedAt || new Date().toISOString(),
+      totalLessons: lessonsList.length,
+      categories: cats
+    } as LessonsMetadata;
+  }, []);
+
   const categories = useMemo(() => metadata.categories, [metadata]);
-  const levels = useMemo(() => (lessonsData as Record<string, unknown>).levels as LevelDefinition[] ?? [], []);
-  const categoryDefinitions = useMemo(() => (lessonsData as Record<string, unknown>).categoryDefinitions as CategoryDefinition[] ?? [], []);
+  const levels = useMemo(() => (meta.levels || []).map((l: { level: number; name: string; hsk: number; description: string }) => ({
+    level: l.level,
+    name: l.name,
+    hsk: `HSK ${l.hsk}`,
+    description: l.description,
+    targetScore: 0,
+    prerequisiteLevel: l.level > 1 ? l.level - 1 : null
+  })) as LevelDefinition[], []);
+  const categoryDefinitions = useMemo(() => (meta.categories || []).map((c: { id: string; name: string }) => ({
+    id: c.id,
+    name: c.name,
+    icon: 'book'
+  })) as CategoryDefinition[], []);
 
   useEffect(() => {
     const loadedMastery = loadMastery();
